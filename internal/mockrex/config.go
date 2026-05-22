@@ -4,8 +4,10 @@ import "flag"
 
 // Config holds the configuration for the mockrex generator.
 type Config struct {
-	Packages []string
-	DryRun   bool
+	Packages    []string
+	DryRun      bool
+	BuildersOut string
+	ForceTyped  bool
 }
 
 // ParseFlags parses CLI flags and returns a Config.
@@ -15,6 +17,8 @@ func ParseFlags(args []string) (*Config, error) {
 	fs := flag.NewFlagSet("mockrex", flag.ContinueOnError)
 	fs.Var(&stringSliceValue{&cfg.Packages}, "packages", "Package patterns to load (e.g., ./internal/...)")
 	fs.BoolVar(&cfg.DryRun, "dry-run", false, "Print found interfaces and structs without generating code")
+	fs.StringVar(&cfg.BuildersOut, "builders-out", "test/builders/gen_builders.go", "Path to output generated builders")
+	fs.BoolVar(&cfg.ForceTyped, "typed", false, "Force generation of typed mocks even for exported-only interfaces")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, err

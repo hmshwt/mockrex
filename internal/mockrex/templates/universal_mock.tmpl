@@ -1,0 +1,166 @@
+// UniversalMock is a runtime-dispatched mock that implements all interfaces in this package.
+// It uses method names to dispatch calls, enabling the fastest YAML-first onboarding.
+// Type mismatches are caught at test runtime, not compile time.
+type UniversalMock struct {
+	t *testing.T
+	mu sync.RWMutex
+
+	// handlers maps method names to handler functions
+	handlers map[string]interface{}
+	// calls records all method calls by method name
+	calls map[string][]interface{}
+}
+
+// NewUniversalMock creates a new UniversalMock.
+func NewUniversalMock(t *testing.T) *UniversalMock {
+	return &UniversalMock{
+		t:         t,
+		handlers:  make(map[string]interface{}),
+		calls:     make(map[string][]interface{}),
+	}
+}
+
+// SetReturn sets fixed return values for a method.
+// method should be in "Interface.Method" format.
+func (m *UniversalMock) SetReturn(method string, values ...interface{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.handlers[method] = values
+}
+
+// SetHandler sets a custom handler function for a method.
+// method should be in "Interface.Method" format.
+// The handler function signature must match the method signature.
+func (m *UniversalMock) SetHandler(method string, fn interface{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.handlers[method] = fn
+}
+
+// call invokes a method by name and returns its results.
+func (m *UniversalMock) call(method string, args ...interface{}) []interface{} {
+	m.mu.Lock()
+	handler, ok := m.handlers[method]
+	// Record the call
+	m.calls[method] = append(m.calls[method], args)
+	m.mu.Unlock()
+
+	if !ok || handler == nil {
+		m.t.Fatalf("UniversalMock.%s: called but no handler set. Use SetReturn or SetHandler first.", method)
+	}
+
+	// If handler is a slice of values, return them
+	if vals, ok := handler.([]interface{}); ok {
+		return vals
+	}
+
+	// Use reflection to call the handler
+	handlerValue := reflect.ValueOf(handler)
+	if handlerValue.Kind() != reflect.Func {
+		m.t.Fatalf("UniversalMock.%s: handler is not a function or return values", method)
+	}
+
+	// Prepare arguments
+	argValues := make([]reflect.Value, len(args))
+	for i, arg := range args {
+		if arg == nil {
+			// This is tricky - we don't know the expected type here
+			// For now, assume it's an interface or pointer
+			argValues[i] = reflect.Zero(reflect.TypeOf((*interface{})(nil)).Elem())
+		} else {
+			argValues[i] = reflect.ValueOf(arg)
+		}
+	}
+
+	// Call the function
+	results := handlerValue.Call(argValues)
+
+	// Convert results to []interface{}
+	resultInterfaces := make([]interface{}, len(results))
+	for i, result := range results {
+		resultInterfaces[i] = result.Interface()
+	}
+
+	return resultInterfaces
+}
+
+// AssertCalledTimes asserts that a method was called exactly n times.
+// method should be in "Interface.Method" format.
+func (m *UniversalMock) AssertCalledTimes(t *testing.T, method string, n int) {
+	t.Helper()
+	m.mu.RLock()
+	got := len(m.calls[method])
+	m.mu.RUnlock()
+	if got != n {
+		t.Errorf("UniversalMock: expected %d calls to %q, got %d", n, method, got)
+	}
+}
+
+// AssertNotCalled asserts that a method was never called.
+func (m *UniversalMock) AssertNotCalled(t *testing.T, method string) {
+	t.Helper()
+	m.AssertCalledTimes(t, method, 0)
+}
+
+// AssertCalledWith asserts that the most recent call to a method had the specified arguments.
+func (m *UniversalMock) AssertCalledWith(t *testing.T, method string, args ...interface{}) {
+	t.Helper()
+	m.mu.RLock()
+	calls, ok := m.calls[method]
+	m.mu.RUnlock()
+
+	if !ok || len(calls) == 0 {
+		t.Errorf("UniversalMock: method %q was never called", method)
+		return
+	}
+
+	last := calls[len(calls)-1].([]interface{})
+	if len(last) != len(args) {
+		t.Errorf("UniversalMock.%s: last call had %d args, expected %d", method, len(last), len(args))
+		return
+	}
+
+	for i, arg := range args {
+		if !reflect.DeepEqual(last[i], arg) {
+			t.Errorf("UniversalMock.%s: last call arg[%d] was %v, want %v", method, i, last[i], arg)
+		}
+	}
+}
+
+{{range .Interfaces}}
+{{$interfaceName := .Name}}
+{{range .Methods}}
+{{$method := .}}
+{{$methodName := .Name}}
+
+// {{$methodName}} implements the {{$interfaceName}} interface for UniversalMock.
+func (m *UniversalMock) {{$methodName}}({{range $i, $p := .Params}}{{$p.Name}} {{if $p.IsVariadic}}...{{end}}{{$p.TypeExpr}}{{if lt $i (sub (len $method.Params) 1)}}, {{end}}{{end}}) ({{range $i, $r := .Results}}{{$r.TypeExpr}}{{if lt $i (sub (len $method.Results) 1)}}, {{end}}{{end}}) {
+	// Prepare arguments for reflection call
+	args := make([]interface{}, {{len .Params}})
+	{{range $index, $param := .Params}}
+	args[{{$index}}] = {{.Name}}
+	{{end}}
+
+	// Call the handler and get results
+	results := m.call("{{$interfaceName}}.{{$methodName}}", args...)
+
+	// Type assert and return results
+	{{if gt (len .Results) 0}}
+	return {{range $i, $r := .Results}}
+		{{- if eq .TypeExpr "error" -}}
+		func() error {
+			if results[{{$i}}] == nil { return nil }
+			return results[{{$i}}].(error)
+		}()
+		{{- else -}}
+		results[{{$i}}].({{.TypeExpr}})
+		{{- end -}}
+		{{- if lt $i (sub (len $method.Results) 1)}}, {{end -}}
+	{{end}}
+	{{else}}
+	return
+	{{end}}
+}
+
+{{end}}
+{{end}}

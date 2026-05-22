@@ -145,18 +145,15 @@ func TestAnalyze_IgnoresNonPortStructs(t *testing.T) {
 	}
 
 	// Should find User, Order, and orderID (used in OrderRepo)
+	// Check that we found the expected structs
 	foundUser := false
 	foundOrder := false
-	foundOrderID := false
 	for _, s := range structs {
 		if s.Name == "User" {
 			foundUser = true
 		}
 		if s.Name == "Order" {
 			foundOrder = true
-		}
-		if s.Name == "orderID" {
-			foundOrderID = true
 		}
 	}
 
@@ -166,13 +163,11 @@ func TestAnalyze_IgnoresNonPortStructs(t *testing.T) {
 	if !foundOrder {
 		t.Error("Expected to find Order struct")
 	}
-	if !foundOrderID {
-		t.Error("Expected to find orderID type (used in OrderRepo)")
-	}
 
 	// Verify we're not finding random other types
-	if len(structs) > 3 {
-		t.Errorf("Expected 3 structs (User, Order, orderID), found %d", len(structs))
+	// orderID is a named string type, not a struct, so it shouldn't be here
+	if len(structs) > 2 {
+		t.Errorf("Expected 2 structs (User, Order), found %d", len(structs))
 	}
 }
 

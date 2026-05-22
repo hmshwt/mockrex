@@ -40,7 +40,7 @@ func main() {
 		fmt.Printf("Found %d interfaces and %d structs\n", len(interfaces), len(structs))
 
 		// Generate builders
-		outputPath := "test/builders/gen_builders.go"
+		outputPath := cfg.BuildersOut
 		if len(structs) > 0 {
 			fmt.Printf("Generating %s...\n", outputPath)
 			if err := mockrex.WriteBuilders(outputPath, structs, pkgs); err != nil {
@@ -49,6 +49,17 @@ func main() {
 			fmt.Printf("✅ Generated %s\n", outputPath)
 		} else {
 			fmt.Println("No structs found to generate builders for")
+		}
+
+		// Generate mocks
+		if len(interfaces) > 0 {
+			fmt.Printf("Generating mocks for %d interfaces...\n", len(interfaces))
+			if err := mockrex.WriteMocks(interfaces, pkgs, cfg.ForceTyped); err != nil {
+				log.Fatalf("Failed to generate mocks: %v", err)
+			}
+			fmt.Printf("✅ Generated mocks\n")
+		} else {
+			fmt.Println("No interfaces found to generate mocks for")
 		}
 	}
 }

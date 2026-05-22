@@ -1,0 +1,117 @@
+{{range .Interfaces}}
+{{$interfaceName := .Name}}
+{{range .Methods}}
+{{$method := .}}
+{{$methodName := .Name}}
+{{$callTypeName := print $interfaceName "_" $methodName "_Call"}}
+
+// {{$callTypeName}} captures input parameters for a call to {{$methodName}}.
+type {{$callTypeName}} struct {
+	{{- range .Params}}
+	{{.Name}} {{if .IsVariadic}}[]{{end}}{{.TypeExpr}}
+	{{- end }}
+}
+{{end}}
+
+// {{$interfaceName}}Mock is a generated mock implementation for {{$interfaceName}}.
+type {{$interfaceName}}Mock struct {
+	t *testing.T
+	mu sync.RWMutex
+
+	{{range .Methods}}
+	{{$method := .}}
+	{{$methodName := .Name}}
+	// {{$methodName}}Fn is the function that gets called when {{$methodName}} is invoked.
+	// Set it using Set{{$methodName}}Fn or Set{{$methodName}}Return.
+	{{$methodName}}Fn func({{range $i, $p := .Params}}{{$p.Name}} {{if $p.IsVariadic}}...{{end}}{{$p.TypeExpr}}{{if lt $i (sub (len $method.Params) 1)}}, {{end}}{{end}}) ({{range $i, $r := .Results}}{{$r.TypeExpr}}{{if lt $i (sub (len $method.Results) 1)}}, {{end}}{{end}})
+	// {{$methodName}}Calls records all calls made to {{$methodName}}.
+	{{$methodName}}Calls []{{$interfaceName}}_{{$methodName}}_Call
+	{{end}}
+}
+
+// New{{$interfaceName}}Mock creates a new {{$interfaceName}}Mock.
+func New{{$interfaceName}}Mock(t *testing.T) *{{$interfaceName}}Mock {
+	return &{{$interfaceName}}Mock{t: t}
+}
+
+{{range .Methods}}
+{{$method := .}}
+{{$methodName := .Name}}
+
+// {{$methodName}} implements the {{$interfaceName}} interface.
+func (m *{{$interfaceName}}Mock) {{$methodName}}({{range $i, $p := .Params}}{{$p.Name}} {{if $p.IsVariadic}}...{{end}}{{$p.TypeExpr}}{{if lt $i (sub (len $method.Params) 1)}}, {{end}}{{end}}) ({{range $i, $r := .Results}}{{$r.TypeExpr}}{{if lt $i (sub (len $method.Results) 1)}}, {{end}}{{end}}) {
+	m.mu.Lock()
+	m.{{$methodName}}Calls = append(m.{{$methodName}}Calls, {{$interfaceName}}_{{$methodName}}_Call{
+		{{- range .Params}}
+		{{.Name}}: {{.Name}},
+		{{- end }}
+	})
+	m.mu.Unlock()
+
+	if m.{{$methodName}}Fn == nil {
+		m.t.Fatalf("{{$interfaceName}}Mock.{{$methodName}}: called but {{$methodName}}Fn is not set.\n" +
+			"Set it with: mock.Set{{$methodName}}Fn(...) or mock.Set{{$methodName}}Return(...)")
+	}
+
+	return m.{{$methodName}}Fn({{range $i, $p := .Params}}{{$p.Name}}{{if $p.IsVariadic}}...{{end}}{{if lt $i (sub (len $method.Params) 1)}}, {{end}}{{end}})
+}
+
+// Set{{$methodName}}Fn sets the handler function for {{$methodName}}.
+func (m *{{$interfaceName}}Mock) Set{{$methodName}}Fn(fn func({{range $i, $p := .Params}}{{$p.Name}} {{if $p.IsVariadic}}...{{end}}{{$p.TypeExpr}}{{if lt $i (sub (len $method.Params) 1)}}, {{end}}{{end}}) ({{range $i, $r := .Results}}{{$r.TypeExpr}}{{if lt $i (sub (len $method.Results) 1)}}, {{end}}{{end}})) {
+	m.mu.Lock()
+	m.{{$methodName}}Fn = fn
+	m.mu.Unlock()
+}
+
+// Set{{$methodName}}Return sets a fixed return value for {{$methodName}}.
+func (m *{{$interfaceName}}Mock) Set{{$methodName}}Return({{range $i, $r := .Results}}ret{{$i}} {{$r.TypeExpr}}{{if lt $i (sub (len $method.Results) 1)}}, {{end}}{{end}}) {
+	m.mu.Lock()
+	m.{{$methodName}}Fn = func({{range $i, $p := .Params}}{{$p.Name}} {{if $p.IsVariadic}}...{{end}}{{$p.TypeExpr}}{{if lt $i (sub (len $method.Params) 1)}}, {{end}}{{end}}) ({{range $i, $r := .Results}}{{$r.TypeExpr}}{{if lt $i (sub (len $method.Results) 1)}}, {{end}}{{end}}) {
+		return {{range $i, $r := .Results}}ret{{$i}}{{if lt $i (sub (len $method.Results) 1)}}, {{end}}{{end}}
+	}
+	m.mu.Unlock()
+}
+
+// Assert{{$methodName}}CalledTimes asserts that {{$methodName}} was called exactly n times.
+func (m *{{$interfaceName}}Mock) Assert{{$methodName}}CalledTimes(t *testing.T, n int) {
+	t.Helper()
+	m.mu.RLock()
+	got := len(m.{{$methodName}}Calls)
+	m.mu.RUnlock()
+	if got != n {
+		t.Errorf("{{$interfaceName}}Mock.{{$methodName}}: expected %d calls, got %d", n, got)
+	}
+}
+
+// Assert{{$methodName}}NotCalled asserts that {{$methodName}} was never called.
+func (m *{{$interfaceName}}Mock) Assert{{$methodName}}NotCalled(t *testing.T) {
+	t.Helper()
+	m.Assert{{$methodName}}CalledTimes(t, 0)
+}
+
+{{if .Params}}
+// Assert{{$methodName}}CalledWith asserts that the most recent call to {{$methodName}} had the specified arguments.
+func (m *{{$interfaceName}}Mock) Assert{{$methodName}}CalledWith(t *testing.T, {{range $i, $p := .Params}}{{$p.Name}} {{if $p.IsVariadic}}[]{{end}}{{$p.TypeExpr}}{{if lt $i (sub (len $method.Params) 1)}}, {{end}}{{end}}) {
+	t.Helper()
+	m.mu.RLock()
+	calls := m.{{$methodName}}Calls
+	m.mu.RUnlock()
+
+	if len(calls) == 0 {
+		t.Errorf("{{$interfaceName}}Mock.{{$methodName}}: never called")
+		return
+	}
+
+	last := calls[len(calls)-1]
+	{{range .Params}}
+	{{- if not .IsVariadic}}
+	// Note: basic comparison - might fail for slices/maps
+	if last.{{.Name}} != {{.Name}} {
+		t.Errorf("{{$interfaceName}}Mock.{{$methodName}}: last call had {{.Name}}=%v, want %v", last.{{.Name}}, {{.Name}})
+	}
+	{{- end }}
+	{{end}}
+}
+{{end}}
+{{end}}
+{{end}}

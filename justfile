@@ -41,12 +41,13 @@ lint:
 
 # Run mockrex on example app (no dry-run)
 generate-example:
-    @just build && ./build/mockrex -packages ./examples/mockapp/internal/...
+	@just build
+	@cd examples/mockapp && ../../build/mockrex -packages ./internal/...
 
 # Generate builders for example app
 generate-builders:
-    @just build
-    @cd examples/mockapp && ../../build/mockrex -packages ./internal/...
+	@just build
+	@cd examples/mockapp && ../../build/mockrex -packages ./internal/...
 
 # Test generated builders
 test-builders:

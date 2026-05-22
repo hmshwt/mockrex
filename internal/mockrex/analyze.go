@@ -16,21 +16,24 @@ type InterfaceInfo struct {
 	PackageDir    string
 	Name          string
 	Methods       []MethodInfo
-	HasUnexported bool // true if any method uses unexported types
+	HasUnexported bool     // true if any method uses unexported types
+	Imports       []string // import paths needed for this interface
 }
 
 // MethodInfo holds information about a method.
 type MethodInfo struct {
-	Name      string
-	Params    []ParamInfo
-	Results   []ParamInfo
-	Signature string
+	Name       string
+	Params     []ParamInfo
+	Results    []ParamInfo
+	Signature  string
+	IsVariadic bool
 }
 
 // ParamInfo holds information about a parameter or return value.
 type ParamInfo struct {
-	Name     string
-	TypeExpr string
+	Name       string
+	TypeExpr   string
+	IsVariadic bool
 }
 
 // StructInfo holds information about a discovered struct.
@@ -54,7 +57,8 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 	var interfaces []InterfaceInfo
 	var structs []StructInfo
 
-	// Pass 1: Find all interfaces
+	// Pass 1: Find all interfaces and collect structs used in methods
+	structTypes := make(map[string]*types.Named)
 	for _, pkg := range pkgs {
 		if pkg.Name == "" {
 			continue // Skip invalid packages
@@ -77,6 +81,15 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 					Name:        name,
 				}
 
+				importsSet := make(map[string]bool)
+				qualifier := func(other *types.Package) string {
+					if pkg.Types != nil && pkg.Types.Path() == other.Path() {
+						return "" // Same package
+					}
+					importsSet[other.Path()] = true
+					return other.Name()
+				}
+
 				// Extract methods
 				for i := 0; i < iface.NumMethods(); i++ {
 					method := iface.Method(i)
@@ -84,8 +97,11 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 						continue
 					}
 
-					methodInfo := extractMethodInfo(method, pkg)
+					methodInfo := extractMethodInfo(method, pkg, qualifier)
 					ifaceInfo.Methods = append(ifaceInfo.Methods, methodInfo)
+
+					// Collect structs used in this method
+					collectStructsFromType(method.Type(), structTypes)
 
 					// Check for unexported types in signature
 					if !ifaceInfo.HasUnexported {
@@ -113,6 +129,11 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 					}
 				}
 
+				// Convert imports set to slice
+				for imp := range importsSet {
+					ifaceInfo.Imports = append(ifaceInfo.Imports, imp)
+				}
+
 				// Only add if it has methods (ignore empty interfaces)
 				if len(ifaceInfo.Methods) > 0 {
 					interfaces = append(interfaces, ifaceInfo)
@@ -121,57 +142,61 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 		}
 	}
 
-	// Pass 2: Find structs used in port method signatures
-	structSet := make(map[string]StructInfo)
-	for _, ifaceInfo := range interfaces {
-		for _, method := range ifaceInfo.Methods {
-			// Check params and results for struct types
-			for _, param := range method.Params {
-				if structInfo := extractStructIfNamed(param.TypeExpr, ifaceInfo.PackagePath, ifaceInfo.PackageDir); structInfo != nil {
-					key := ifaceInfo.PackagePath + "." + structInfo.Name
-					// Only add if not already present
-					if _, exists := structSet[key]; !exists {
-						structSet[key] = *structInfo
-					}
-				}
-			}
-			for _, result := range method.Results {
-				if structInfo := extractStructIfNamed(result.TypeExpr, ifaceInfo.PackagePath, ifaceInfo.PackageDir); structInfo != nil {
-					key := ifaceInfo.PackagePath + "." + structInfo.Name
-					// Only add if not already present
-					if _, exists := structSet[key]; !exists {
-						structSet[key] = *structInfo
-					}
-				}
-			}
+	// Pass 2: Extract field info for collected structs
+	for _, named := range structTypes {
+		obj := named.Obj()
+		pkg := obj.Pkg()
+		s, ok := named.Underlying().(*types.Struct)
+		if !ok {
+			continue
 		}
-	}
 
-	// Extract struct fields from the actual definitions
-	for key, structInfo := range structSet {
-		// Find the package that contains this struct
-		for _, pkg := range pkgs {
-			if pkg.PkgPath == structInfo.PackagePath {
-				structInfo.Fields = extractStructFields(pkg, structInfo.Name)
-				structSet[key] = structInfo
+		// Find the package directory
+		var pkgDir string
+		for _, p := range pkgs {
+			if p.PkgPath == pkg.Path() {
+				pkgDir = p.Dir
 				break
 			}
 		}
-	}
 
-	for _, s := range structSet {
-		structs = append(structs, s)
+		structInfo := StructInfo{
+			PackagePath: pkg.Path(),
+			PackageName: pkg.Name(),
+			PackageDir:  pkgDir,
+			Name:        obj.Name(),
+		}
+
+		// Extract fields
+		for i := 0; i < s.NumFields(); i++ {
+			field := s.Field(i)
+			if !field.Exported() {
+				continue
+			}
+
+			typeExpr := types.TypeString(field.Type(), nil)
+			yamlKey := toSnakeCase(field.Name())
+
+			structInfo.Fields = append(structInfo.Fields, FieldInfo{
+				Name:     field.Name(),
+				TypeExpr: typeExpr,
+				YAMLKey:  yamlKey,
+			})
+		}
+
+		structs = append(structs, structInfo)
 	}
 
 	return interfaces, structs, nil
 }
 
 // extractMethodInfo extracts method information from a types.Func.
-func extractMethodInfo(method *types.Func, pkg *packages.Package) MethodInfo {
+func extractMethodInfo(method *types.Func, pkg *packages.Package, qualifier types.Qualifier) MethodInfo {
 	sig := method.Type().(*types.Signature)
 	methodInfo := MethodInfo{
-		Name:      method.Name(),
-		Signature: " " + types.TypeString(sig, nil),
+		Name:       method.Name(),
+		Signature:  " " + types.TypeString(sig, qualifier),
+		IsVariadic: sig.Variadic(),
 	}
 
 	// Extract params
@@ -182,9 +207,20 @@ func extractMethodInfo(method *types.Func, pkg *packages.Package) MethodInfo {
 		if name == "" {
 			name = fmt.Sprintf("arg%d", i)
 		}
+
+		isVariadic := sig.Variadic() && i == params.Len()-1
+		typeExpr := types.TypeString(param.Type(), qualifier)
+		if isVariadic {
+			// types.TypeString for variadic param returns "[]T", we want "T"
+			if slice, ok := param.Type().(*types.Slice); ok {
+				typeExpr = types.TypeString(slice.Elem(), qualifier)
+			}
+		}
+
 		methodInfo.Params = append(methodInfo.Params, ParamInfo{
-			Name:     name,
-			TypeExpr: types.TypeString(param.Type(), nil),
+			Name:       name,
+			TypeExpr:   typeExpr,
+			IsVariadic: isVariadic,
 		})
 	}
 
@@ -198,7 +234,7 @@ func extractMethodInfo(method *types.Func, pkg *packages.Package) MethodInfo {
 		}
 		methodInfo.Results = append(methodInfo.Results, ParamInfo{
 			Name:     name,
-			TypeExpr: types.TypeString(result.Type(), nil),
+			TypeExpr: types.TypeString(result.Type(), qualifier),
 		})
 	}
 
@@ -235,123 +271,44 @@ func hasUnexportedTypesInType(typ types.Type) bool {
 	return false
 }
 
-// extractStructIfNamed attempts to extract struct info from a type expression.
-// Handles both simple names like "User" and fully qualified names like "github.com/.../entity.User".
-func extractStructIfNamed(typeExpr, pkgPath, pkgDir string) *StructInfo {
-	// Skip basic types
-	if isBasicType(typeExpr) {
-		return nil
-	}
-
-	// Clean up the type expression
-	cleanType := strings.TrimPrefix(typeExpr, "*")
-	cleanType = strings.TrimPrefix(cleanType, "[]")
-	cleanType = strings.TrimPrefix(cleanType, "[")
-
-	// Handle fully qualified names like "github.com/.../entity.User"
-	if strings.Contains(cleanType, "/") {
-		parts := strings.Split(cleanType, ".")
-		if len(parts) > 0 {
-			typeName := parts[len(parts)-1]
-
-			// Extract package name from full path
-			// e.g., "github.com/.../internal/entity" -> "entity"
-			pathParts := strings.Split(cleanType, ".")
-			packageName := "unknown"
-			for i, part := range pathParts {
-				if i == len(pathParts)-1 {
-					break
-				}
-				if part == "internal" || part == "pkg" {
-					if i+1 < len(pathParts) {
-						packageName = pathParts[i+1]
-						break
-					}
-				}
+// collectStructsFromType recursively finds all named struct types within a type.
+func collectStructsFromType(typ types.Type, structTypes map[string]*types.Named) {
+	switch t := typ.(type) {
+	case *types.Named:
+		// Check if it's a struct
+		if _, ok := t.Underlying().(*types.Struct); ok {
+			// Skip if unexported or basic type (like error)
+			if !t.Obj().Exported() || t.Obj().Name() == "error" {
+				return
 			}
-
-			return &StructInfo{
-				PackagePath: strings.Join(parts[:len(parts)-1], "."),
-				PackageName: packageName,
-				PackageDir:  pkgDir,
-				Name:        typeName,
-				Fields:      []FieldInfo{}, // Fields will be populated in Phase 2
-			}
+			key := t.Obj().Pkg().Path() + "." + t.Obj().Name()
+			structTypes[key] = t
+		}
+		// Also check underlying types for nested structs?
+		// No, the spec says "referenced in port methods", so we only care about the top-level named types
+		// that appear in the signature.
+	case *types.Pointer:
+		collectStructsFromType(t.Elem(), structTypes)
+	case *types.Slice:
+		collectStructsFromType(t.Elem(), structTypes)
+	case *types.Array:
+		collectStructsFromType(t.Elem(), structTypes)
+	case *types.Map:
+		collectStructsFromType(t.Key(), structTypes)
+		collectStructsFromType(t.Elem(), structTypes)
+	case *types.Chan:
+		collectStructsFromType(t.Elem(), structTypes)
+	case *types.Signature:
+		// Recurse into params and results
+		params := t.Params()
+		for i := 0; i < params.Len(); i++ {
+			collectStructsFromType(params.At(i).Type(), structTypes)
+		}
+		results := t.Results()
+		for i := 0; i < results.Len(); i++ {
+			collectStructsFromType(results.At(i).Type(), structTypes)
 		}
 	}
-
-	// Handle simple package.Type format
-	parts := strings.Split(cleanType, ".")
-	if len(parts) == 2 {
-		pkgName := parts[0]
-		typeName := parts[1]
-
-		return &StructInfo{
-			PackagePath: pkgPath,
-			PackageName: pkgName,
-			PackageDir:  pkgDir,
-			Name:        typeName,
-			Fields:      []FieldInfo{}, // Fields will be populated in Phase 2
-		}
-	}
-
-	return nil
-}
-
-// extractStructFields extracts field information from a struct definition in the package.
-func extractStructFields(pkg *packages.Package, structName string) []FieldInfo {
-	var fields []FieldInfo
-
-	// Search through all syntax files in the package
-	for _, file := range pkg.Syntax {
-		ast.Inspect(file, func(n ast.Node) bool {
-			if spec, ok := n.(*ast.TypeSpec); ok && spec.Name.Name == structName {
-				if structType, ok := spec.Type.(*ast.StructType); ok {
-					// Extract fields from the struct
-					for _, field := range structType.Fields.List {
-						// Skip unexported fields
-						if len(field.Names) == 0 {
-							// Anonymous field - skip for now
-							continue
-						}
-
-						for _, fieldName := range field.Names {
-							if !fieldName.IsExported() {
-								continue // Skip unexported fields
-							}
-
-							// Get the type expression
-							// Get the type expression - use AST if type info is not available
-								var typeExpr string
-								if pkg.TypesInfo != nil && pkg.TypesInfo.Types != nil {
-									if typeAndValue, ok := pkg.TypesInfo.Types[field.Type]; ok && typeAndValue.Type != nil {
-										typeExpr = types.TypeString(typeAndValue.Type, nil)
-									}
-								}
-
-								// Fallback to AST-based type string
-								if typeExpr == "" {
-									typeExpr = types.ExprString(field.Type)
-								}
-
-							// Generate YAML key (snake_case version)
-							yamlKey := toSnakeCase(fieldName.Name)
-
-							fields = append(fields, FieldInfo{
-								Name:     fieldName.Name,
-								TypeExpr: typeExpr,
-								YAMLKey:  yamlKey,
-							})
-						}
-					}
-					return false // Stop traversing this branch
-				}
-			}
-			return true
-		})
-	}
-
-	return fields
 }
 
 // toSnakeCase converts a CamelCase string to snake_case.
