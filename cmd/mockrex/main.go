@@ -38,7 +38,18 @@ func main() {
 		printDryRunResults(interfaces, structs)
 	} else {
 		fmt.Printf("Found %d interfaces and %d structs\n", len(interfaces), len(structs))
-		fmt.Println("Code generation not yet implemented in Phase 1")
+
+		// Generate builders
+		outputPath := "test/builders/gen_builders.go"
+		if len(structs) > 0 {
+			fmt.Printf("Generating %s...\n", outputPath)
+			if err := mockrex.WriteBuilders(outputPath, structs, pkgs); err != nil {
+				log.Fatalf("Failed to generate builders: %v", err)
+			}
+			fmt.Printf("✅ Generated %s\n", outputPath)
+		} else {
+			fmt.Println("No structs found to generate builders for")
+		}
 	}
 }
 
@@ -64,15 +75,14 @@ func printDryRunResults(interfaces []mockrex.InterfaceInfo, structs []mockrex.St
 	for _, strct := range structs {
 		fmt.Printf("Found struct (via port method): %s.%s\n", strct.PackageName, strct.Name)
 		fmt.Printf("  Package: %s\n", strct.PackagePath)
-		fmt.Print("  Fields:")
+		fmt.Printf("  Fields:")
 		if len(strct.Fields) == 0 {
-			fmt.Print(" (not yet extracted - Phase 2)")
-		} else {
-			for _, field := range strct.Fields {
-				fmt.Printf("\n    %s %s", field.Name, field.TypeExpr)
-			}
+			fmt.Print(" (none found - unexported or empty struct)")
 		}
 		fmt.Println()
+		for _, field := range strct.Fields {
+			fmt.Printf("    %s %s (yaml: %s)\n", field.Name, field.TypeExpr, field.YAMLKey)
+		}
 		fmt.Println()
 	}
 }

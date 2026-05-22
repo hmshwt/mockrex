@@ -129,14 +129,32 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 			for _, param := range method.Params {
 				if structInfo := extractStructIfNamed(param.TypeExpr, ifaceInfo.PackagePath, ifaceInfo.PackageDir); structInfo != nil {
 					key := ifaceInfo.PackagePath + "." + structInfo.Name
-					structSet[key] = *structInfo
+					// Only add if not already present
+					if _, exists := structSet[key]; !exists {
+						structSet[key] = *structInfo
+					}
 				}
 			}
 			for _, result := range method.Results {
 				if structInfo := extractStructIfNamed(result.TypeExpr, ifaceInfo.PackagePath, ifaceInfo.PackageDir); structInfo != nil {
 					key := ifaceInfo.PackagePath + "." + structInfo.Name
-					structSet[key] = *structInfo
+					// Only add if not already present
+					if _, exists := structSet[key]; !exists {
+						structSet[key] = *structInfo
+					}
 				}
+			}
+		}
+	}
+
+	// Extract struct fields from the actual definitions
+	for key, structInfo := range structSet {
+		// Find the package that contains this struct
+		for _, pkg := range pkgs {
+			if pkg.PkgPath == structInfo.PackagePath {
+				structInfo.Fields = extractStructFields(pkg, structInfo.Name)
+				structSet[key] = structInfo
+				break
 			}
 		}
 	}
@@ -278,6 +296,85 @@ func extractStructIfNamed(typeExpr, pkgPath, pkgDir string) *StructInfo {
 	}
 
 	return nil
+}
+
+// extractStructFields extracts field information from a struct definition in the package.
+func extractStructFields(pkg *packages.Package, structName string) []FieldInfo {
+	var fields []FieldInfo
+
+	// Search through all syntax files in the package
+	for _, file := range pkg.Syntax {
+		ast.Inspect(file, func(n ast.Node) bool {
+			if spec, ok := n.(*ast.TypeSpec); ok && spec.Name.Name == structName {
+				if structType, ok := spec.Type.(*ast.StructType); ok {
+					// Extract fields from the struct
+					for _, field := range structType.Fields.List {
+						// Skip unexported fields
+						if len(field.Names) == 0 {
+							// Anonymous field - skip for now
+							continue
+						}
+
+						for _, fieldName := range field.Names {
+							if !fieldName.IsExported() {
+								continue // Skip unexported fields
+							}
+
+							// Get the type expression
+							// Get the type expression - use AST if type info is not available
+								var typeExpr string
+								if pkg.TypesInfo != nil && pkg.TypesInfo.Types != nil {
+									if typeAndValue, ok := pkg.TypesInfo.Types[field.Type]; ok && typeAndValue.Type != nil {
+										typeExpr = types.TypeString(typeAndValue.Type, nil)
+									}
+								}
+
+								// Fallback to AST-based type string
+								if typeExpr == "" {
+									typeExpr = types.ExprString(field.Type)
+								}
+
+							// Generate YAML key (snake_case version)
+							yamlKey := toSnakeCase(fieldName.Name)
+
+							fields = append(fields, FieldInfo{
+								Name:     fieldName.Name,
+								TypeExpr: typeExpr,
+								YAMLKey:  yamlKey,
+							})
+						}
+					}
+					return false // Stop traversing this branch
+				}
+			}
+			return true
+		})
+	}
+
+	return fields
+}
+
+// toSnakeCase converts a CamelCase string to snake_case.
+func toSnakeCase(s string) string {
+	var result []rune
+	for i, r := range s {
+		if i > 0 && r >= 'A' && r <= 'Z' {
+			// Check if previous rune is lowercase or next rune is lowercase
+			if len(result) > 0 {
+				prev := result[len(result)-1]
+				if prev >= 'a' && prev <= 'z' {
+					result = append(result, '_')
+				} else if i+1 < len(s) {
+					next := s[i+1]
+					if next >= 'a' && next <= 'z' {
+						result = append(result, '_')
+					}
+				}
+			}
+		}
+		result = append(result, r)
+	}
+	return strings.ToLower(string(result))
 }
 
 // isBasicType checks if a type expression is a Go basic type.

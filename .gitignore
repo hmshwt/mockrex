@@ -27,3 +27,6 @@ vendor/
 # OS specific files
 .DS_Store
 Thumbs.db
+
+# Go code-generated files
+*gen_*

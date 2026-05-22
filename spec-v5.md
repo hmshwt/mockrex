@@ -1077,6 +1077,36 @@ TestResolve_FreshCopyEachTime
 TestResolve_UnknownRef_ReturnsDescriptiveError
 ```
 
+**Phase 3+ Enhancement: Fixture-based builder constructors**
+
+Once Phase 3 is complete, add overloaded builder constructors that accept fixture references:
+
+```go
+// NewUserBuilderFromFixture creates a UserBuilder pre-populated from a named fixture.
+func NewUserBuilderFromFixture(fixtureRef string) (*UserBuilder, error) {
+    fixture, err := ResolveUser(fixtureRef)
+    if err != nil {
+        return nil, err
+    }
+    if fixture == nil {
+        return &UserBuilder{}, // nil sentinel - empty builder
+    }
+    return &UserBuilder{v: *fixture}, nil
+}
+```
+
+This enables patterns like:
+```go
+// Start from AdminUser fixture, override active field
+admin := builders.NewUserBuilderFromFixture("users.AdminUser")
+admin.WithActive(false)
+
+// Mix of fixture-based and manual construction
+user := builders.NewUserBuilder().WithID("custom-123")
+```
+
+**Implementation note:** The fixture registry must be initialized (via `LoadFixtures`) before calling these constructors.
+
 ---
 
 ### Phase 4 — Mock Code Generator
@@ -1738,6 +1768,7 @@ Mixing literal and fake values in the same fixture definition is cleaner than ma
 - **Cross-package builder generation:** Builders currently go in a single `test/builders/` package. For very large codebases, per-domain builder packages (e.g. `test/builders/user/`, `test/builders/payment/`) may be preferable.
 - **Nested struct support in `FromMap`:** Support `map[string]interface{}` values in `fixtures.yaml` for nested struct fields, with recursive `FromMap` calls.
 - **Slice and map field support in builders:** Generate `WithXxxItem(v T) *XxxBuilder` appender methods for slice fields.
+- **Fixture-based builder constructors:** Add overloaded `NewXxxBuilder(fixtureRef string)` constructors that pre-populate builders from named fixtures, enabling patterns like `builders.NewUserBuilder("AdminUser").WithActive(false)`. This combines fixture convenience with builder flexibility.
 - **Fixture inheritance/composition:** Allow a `fixtures.yaml` entry to extend another entry with overrides, reducing duplication for near-identical fixtures.
 - **LSP/IDE integration:** A language server plugin that autocompletes fixture names in scenario YAML files based on `fixtures.yaml`.
 
