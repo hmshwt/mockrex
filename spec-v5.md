@@ -1772,3 +1772,13 @@ Mixing literal and fake values in the same fixture definition is cleaner than ma
 - **Fixture inheritance/composition:** Allow a `fixtures.yaml` entry to extend another entry with overrides, reducing duplication for near-identical fixtures.
 - **LSP/IDE integration:** A language server plugin that autocompletes fixture names in scenario YAML files based on `fixtures.yaml`.
 
+## 12. WARNING: Testing 'internal' Packages
+
+When using `mockrex` to test codebases that utilize Go's `internal` directory mechanism, be aware of strict path-based visibility constraints. 
+
+Go's `internal` packages are only accessible to code within the same module tree. If you attempt to run integration tests against a copied or isolated version of your application (e.g., in a temporary directory for CI), Go will treat the new path as a different internal boundary, causing compilation failures.
+
+**Recommendation**: 
+1. Avoid using `internal/` packages within your example/test harness applications.
+2. If testing `internal` code is required, perform these tests within the main repository where the visibility boundary is respected, rather than in an isolated copy.
+
