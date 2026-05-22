@@ -12,8 +12,7 @@ func LoadPackages(patterns []string) ([]*packages.Package, error) {
 	}
 
 	cfg := &packages.Config{
-		Mode: packages.NeedName | packages.NeedTypes | packages.NeedSyntax |
-			packages.NeedImports | packages.NeedDeps | packages.NeedModule,
+		Mode:  packages.NeedName | packages.NeedTypes | packages.NeedImports | packages.NeedDeps,
 		Tests: false,
 	}
 

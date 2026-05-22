@@ -23,12 +23,8 @@ var mockTemplate string
 var universalMockTemplate string
 
 // WriteBuilders generates the test/builders/gen_builders.go file.
-func WriteBuilders(outputPath string, structs []StructInfo, allPkgs []*packages.Package) error {
-	// Create the output directory if it doesn't exist
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
-		return fmt.Errorf("failed to create output directory: %w", err)
-	}
-
+// If outputPath is provided, builders are written to disk. Otherwise, the content is returned.
+func WriteBuilders(outputPath string, structs []StructInfo, allPkgs []*packages.Package) ([]byte, error) {
 	// Filter out unexported structs
 	var exportedStructs []StructInfo
 	for _, s := range structs {
@@ -40,8 +36,8 @@ func WriteBuilders(outputPath string, structs []StructInfo, allPkgs []*packages.
 
 	// Prepare template data
 	data := struct {
-		Structs             []StructInfo
-		UniquePackagePaths  map[string]string
+		Structs            []StructInfo
+		UniquePackagePaths map[string]string
 	}{
 		Structs:            exportedStructs,
 		UniquePackagePaths: getUniquePackagePaths(exportedStructs),
@@ -53,30 +49,36 @@ func WriteBuilders(outputPath string, structs []StructInfo, allPkgs []*packages.
 		"importType": importType,
 	}).Parse(buildersTemplate)
 	if err != nil {
-		return fmt.Errorf("failed to parse template: %w", err)
+		return nil, fmt.Errorf("failed to parse template: %w", err)
 	}
 
 	var buf bytes.Buffer
 	if err := tmpl.Execute(&buf, data); err != nil {
-		return fmt.Errorf("failed to execute template: %w", err)
+		return nil, fmt.Errorf("failed to execute template: %w", err)
 	}
 
 	// Format the generated Go code with goimports
-	formatted, err := goimports.Process("gen_mocks.go", buf.Bytes(), &goimports.Options{
+	formatted, err := goimports.Process("gen_builders.go", buf.Bytes(), &goimports.Options{
 		TabWidth:  8,
 		TabIndent: true,
 		Comments:  true,
 	})
 	if err != nil {
-		return fmt.Errorf("failed to format generated code: %w", err)
+		return nil, fmt.Errorf("failed to format generated code: %w", err)
 	}
 
-	// Write to file
-	if err := os.WriteFile(outputPath, formatted, 0644); err != nil {
-		return fmt.Errorf("failed to write output file: %w", err)
+	if outputPath != "" {
+		// Create the output directory if it doesn't exist
+		if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
+			return nil, fmt.Errorf("failed to create output directory: %w", err)
+		}
+		// Write to file
+		if err := os.WriteFile(outputPath, formatted, 0644); err != nil {
+			return nil, fmt.Errorf("failed to write output file: %w", err)
+		}
 	}
 
-	return nil
+	return formatted, nil
 }
 
 // importType generates the proper import path for a type.
@@ -140,25 +142,38 @@ type TemplateParamInfo struct {
 }
 
 // WriteMocks generates mock files for each interface package.
-func WriteMocks(interfaces []InterfaceInfo, allPkgs []*packages.Package, forceTyped bool) error {
+// If outputPath is provided, mocks are written to disk. Otherwise, the content is returned in a map (packageDir -> content).
+func WriteMocks(interfaces []InterfaceInfo, allPkgs []*packages.Package, forceTyped bool, outputPath string) (map[string][]byte, error) {
 	// Group interfaces by package directory
 	pkgInterfaces := make(map[string][]InterfaceInfo)
 	for _, iface := range interfaces {
 		pkgInterfaces[iface.PackageDir] = append(pkgInterfaces[iface.PackageDir], iface)
 	}
 
+	results := make(map[string][]byte)
+
 	// Generate mocks for each package
 	for pkgDir, interfaces := range pkgInterfaces {
-		if err := generateMockFile(pkgDir, interfaces, allPkgs, forceTyped); err != nil {
-			return fmt.Errorf("failed to generate mocks for package %s: %w", pkgDir, err)
+		content, err := generateMockContent(interfaces, allPkgs, forceTyped)
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate mocks for package %s: %w", pkgDir, err)
 		}
+
+		if outputPath != "" {
+			// Write to file if path is specified
+			outputFilePath := filepath.Join(pkgDir, "gen_mocks.go")
+			if err := os.WriteFile(outputFilePath, content, 0644); err != nil {
+				return nil, fmt.Errorf("failed to write output file: %w", err)
+			}
+		}
+		results[pkgDir] = content
 	}
 
-	return nil
+	return results, nil
 }
 
-// generateMockFile generates a single mock file for a package.
-func generateMockFile(pkgDir string, interfaces []InterfaceInfo, allPkgs []*packages.Package, forceTyped bool) error {
+// generateMockContent generates the content for mock files as a byte slice.
+func generateMockContent(interfaces []InterfaceInfo, allPkgs []*packages.Package, forceTyped bool) ([]byte, error) {
 	// Group interfaces by mode (typed vs universal)
 	var typedInterfaces []InterfaceTemplateData
 	var universalInterfaces []InterfaceTemplateData
@@ -246,12 +261,8 @@ func generateMockFile(pkgDir string, interfaces []InterfaceInfo, allPkgs []*pack
 			PackageName: interfaces[0].PackageName,
 			Interfaces:  typedInterfaces,
 		}
-		// The typed template now expects .Interfaces
-		// We need to strip the header and package decl from the template output
-		// Or better, update the template to NOT have them if we are combining.
-		// For now, let's just use the template as is but I'll need to adjust it.
 		if err := render(mockTemplate, data); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -262,7 +273,7 @@ func generateMockFile(pkgDir string, interfaces []InterfaceInfo, allPkgs []*pack
 			Interfaces:  universalInterfaces,
 		}
 		if err := render(universalMockTemplate, data); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -273,17 +284,8 @@ func generateMockFile(pkgDir string, interfaces []InterfaceInfo, allPkgs []*pack
 		Comments:  true,
 	})
 	if err != nil {
-		// If formatting fails, write unformatted code for debugging
-		outputPath := filepath.Join(pkgDir, "gen_mocks.go")
-		_ = os.WriteFile(outputPath, buf.Bytes(), 0644)
-		return fmt.Errorf("failed to format generated code: %w", err)
+		return nil, fmt.Errorf("failed to format generated code: %w", err)
 	}
 
-	// Write to file
-	outputPath := filepath.Join(pkgDir, "gen_mocks.go")
-	if err := os.WriteFile(outputPath, formatted, 0644); err != nil {
-		return fmt.Errorf("failed to write output file: %w", err)
-	}
-
-	return nil
+	return formatted, nil
 }

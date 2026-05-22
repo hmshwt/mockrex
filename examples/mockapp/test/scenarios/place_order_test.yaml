@@ -1,0 +1,8 @@
+- name: "Happy path — place order"
+  input:
+    order_id: "order-123"
+    amount: 100
+  expect_output_fields:
+    ID: "order-123"
+    Amount: 100
+    Status: "pending"

@@ -51,7 +51,11 @@ generate-builders:
 
 # Test generated builders
 test-builders:
-    @cd examples/mockapp && go test ./test/builders/...
+    @go test ./examples/mockapp/test/builders/...
+
+# Test scenario runner integration on example app
+test-runner-example:
+    @go test ./examples/mockapp/usecases/...
 
 # Test fixtures (Phase 3)
 test-fixtures:
