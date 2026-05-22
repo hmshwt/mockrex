@@ -121,6 +121,29 @@ The project is built in phases. Each phase is self-contained and must pass its o
     ci-gen.sh
 ```
 
+## Building & Development Commands
+
+This project uses [just](https://github.com/casey/just) for build automation. Install `just` first, then run:
+
+```bash
+just                    # List all available commands
+just build              # Build the mockrex CLI (output: build/mockrex)
+just run-example        # Build and run dry-run on example app
+just test               # Run all tests
+just test-coverage      # Run tests with coverage report
+just clean              # Remove build artifacts
+just deps               # Install/update dependencies
+just fmt                # Format code
+just lint               # Run linter (requires golangci-lint)
+just generate-example   # Run mockrex on example app (actual generation)
+```
+
+**Manual build (without just):**
+```bash
+go build -o build/mockrex ./cmd/mockrex
+./build/mockrex -packages ./examples/mockapp/... -dry-run
+```
+
 ## How to Work
 - Read your phase plan and spec-v5.md.
 - Implement your phase, ensuring all tests pass.
