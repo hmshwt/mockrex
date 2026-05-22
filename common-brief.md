@@ -152,4 +152,25 @@ go build -o build/mockrex ./cmd/mockrex
 
 ---
 
+## Common Mistakes to Avoid
+
+**Architecture & Design:**
+1. **Import cycles** - Don't put generated code imports in shared library packages (like `testrunner`). Generate code in the same package that needs it.
+2. **Over-engineering naming** - Keep it simple! Use singular categories (`user`) not plural (`users`) to avoid irregular English plurals.
+
+**Tool Usage:**
+3. **Respect build automation** - Always use `just` commands, never `cd` into directories or run manual `go test` commands.
+4. **Path handling** - Use `go:embed` for templates instead of relative file paths that break when binaries run from different directories.
+
+**Code Quality:**
+5. **Clean up imports** - Remove unused imports immediately, they break compilation.
+6. **Simplify nil handling** - Don't overcomplicate nil checks. Go's typed nil has specific behaviors.
+7. **Test realistically** - Check error characteristics, not exact error messages that might change.
+
+**Process:**
+8. **Test incrementally** - Run tests after each significant change, not in big batches.
+9. **Follow the spec** - The phased plan exists for a reason - don't skip ahead or add features prematurely.
+
+---
+
 Welcome to UniversalMocker. Your work here will make testing Go apps radically easier for everyone!
