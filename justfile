@@ -42,12 +42,12 @@ lint:
 # Run mockrex on example app (no dry-run)
 generate-example:
 	@just build
-	@cd examples/mockapp && ../../build/mockrex -packages ./internal/...
+	@cd examples/mockapp && ../../build/mockrex -packages ./...
 
 # Generate builders for example app
 generate-builders:
 	@just build
-	@cd examples/mockapp && ../../build/mockrex -packages ./internal/...
+	@cd examples/mockapp && ../../build/mockrex -packages ./...
 
 # Test generated builders
 test-builders:
@@ -56,6 +56,13 @@ test-builders:
 # Test scenario runner integration on example app
 test-runner-example:
     @go test ./examples/mockapp/usecases/...
+
+# Test scenario runner in an isolated temporary directory
+test-isolated:
+    @rm -rf temp/mockapp
+    @mkdir -p temp
+    @cp -r examples/mockapp temp/mockapp
+    @cd temp/mockapp && go test ./...
 
 # Test fixtures (Phase 3)
 test-fixtures:

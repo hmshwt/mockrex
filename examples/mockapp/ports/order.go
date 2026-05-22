@@ -3,7 +3,7 @@ package ports
 import (
 	"context"
 
-	"github.com/hmshwt/mockrex/examples/mockapp/internal/entity"
+	"github.com/hmshwt/mockrex/examples/mockapp/entity"
 )
 
 // orderID is an unexported type that forces typed mock mode.

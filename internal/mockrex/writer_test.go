@@ -17,7 +17,7 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/internal/..."})
+	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to load packages: %v\n", err)
 		os.Exit(1)
@@ -120,14 +120,15 @@ func TestGenerator(t *testing.T) {
 		}
 
 		// Perform compilation check
-		portsDir := "../../examples/mockapp/internal/ports"
+		portsDir := "../../examples/mockapp/ports"
 		orderRepo.PackageDir = portsDir
-		
+
 		testInterfaces := []InterfaceInfo{*orderRepo}
 		if _, err := WriteMocks(testInterfaces, pkgs, true, "gen_mocks.go"); err != nil {
 			t.Fatalf("WriteMocks failed: %v", err)
 		}
 		defer os.Remove(filepath.Join(portsDir, "gen_mocks.go"))
+
 
 		mockPkgs, err := LoadPackages([]string{portsDir})
 		if err != nil {

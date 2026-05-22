@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hmshwt/mockrex/examples/mockapp/internal/entity"
+	"github.com/hmshwt/mockrex/examples/mockapp/entity"
 	"github.com/hmshwt/mockrex/internal/testrunner"
 )
 
 func TestPlaceOrder_Scenarios(t *testing.T) {
-	testrunner.RunScenarios(t, "../../test/scenarios/place_order_test.yaml",
+	testrunner.RunScenarios(t, "../test/scenarios/place_order_test.yaml",
 		func(t *testing.T, sc testrunner.Scenario) {
 			mock := NewOrderRepoMock(t)
 			

@@ -3,7 +3,7 @@ package ports
 import (
 	"context"
 	"fmt"
-	"github.com/hmshwt/mockrex/examples/mockapp/internal/entity"
+	"github.com/hmshwt/mockrex/examples/mockapp/entity"
 )
 
 type PlaceOrderUseCase struct {

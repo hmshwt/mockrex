@@ -8,7 +8,7 @@ import (
 
 func TestLoadPackages_FindsInterfaces(t *testing.T) {
 	// Test with the example app - use path relative to repo root
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/internal/..."})
+	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
 	if err != nil {
 		t.Fatalf("LoadPackages failed: %v", err)
 	}

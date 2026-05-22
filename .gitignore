@@ -30,3 +30,4 @@ Thumbs.db
 
 # Go code-generated files
 *gen_*
+temp/
