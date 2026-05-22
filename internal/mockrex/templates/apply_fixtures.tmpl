@@ -1,0 +1,50 @@
+// ApplyFixtures wires fixture references from a YAML scenario onto mock implementations.
+func ApplyFixtures(t *testing.T, mock interface{}, fixtureMap map[string]string) error {
+	for key, ref := range fixtureMap {
+		// key is "Interface.Method"
+		parts := strings.Split(key, ".")
+		if len(parts) != 2 {
+			return fmt.Errorf("ApplyFixtures: invalid fixture key %q", key)
+		}
+		interfaceName, methodName := parts[0], parts[1]
+
+		switch interfaceName {
+		{{range .Interfaces}}
+		case "{{.Name}}":
+			m, ok := mock.(*{{.Name}}Mock)
+			if !ok {
+				return fmt.Errorf("ApplyFixtures: expected %sMock, got %T", "{{.Name}}", mock)
+			}
+			_ = m // prevent "declared and not used" if no fixtures are applied
+			switch methodName {
+			{{range .Methods}}
+			case "{{.Name}}":
+				if ref == "" {
+					continue
+				}
+				{{if .BuilderCategory}}
+				if ref == "{{.BuilderCategory}}.notFound" {
+					m.Set{{.Name}}Return({{if .HasErrorReturn}}nil, {{end}}fmt.Errorf("not found"))
+					continue
+				}
+				result, err := builders.Resolve{{.BuilderCategory | title}}(ref)
+				if err != nil {
+					return fmt.Errorf("ApplyFixtures: %w", err)
+				}
+				if result == nil {
+					 m.Set{{.Name}}Return({{if .HasErrorReturn}}nil, {{end}}fmt.Errorf("not found"))
+					 continue
+				}
+				m.Set{{.Name}}Return(result{{if .HasErrorReturn}}, nil{{end}})
+				{{else}}
+				// Method does not return a known fixture type
+				{{end}}
+			{{end}}
+			}
+		{{end}}
+		default:
+			return fmt.Errorf("ApplyFixtures: unknown interface %q", interfaceName)
+		}
+	}
+	return nil
+}

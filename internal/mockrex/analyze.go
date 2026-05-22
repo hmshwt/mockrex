@@ -2,7 +2,6 @@ package mockrex
 
 import (
 	"fmt"
-	"go/ast"
 	"go/types"
 	"strings"
 
@@ -22,11 +21,16 @@ type InterfaceInfo struct {
 
 // MethodInfo holds information about a method.
 type MethodInfo struct {
-	Name       string
-	Params     []ParamInfo
-	Results    []ParamInfo
-	Signature  string
-	IsVariadic bool
+	Name            string
+	QualifiedName   string // "Interface.Method"
+	Params          []ParamInfo
+	Results         []ParamInfo
+	ReturnTypes     []string // Type expressions of results
+	BuilderCategory string   // populated if first return is a known fixture type
+	HasErrorReturn  bool
+	IsVoid          bool
+	Signature       string
+	IsVariadic      bool
 }
 
 // ParamInfo holds information about a parameter or return value.
@@ -47,13 +51,44 @@ type StructInfo struct {
 
 // FieldInfo holds information about a struct field.
 type FieldInfo struct {
-	Name     string // e.g. "ID", "Name"
-	TypeExpr string // e.g. "string", "bool", "int"
-	YAMLKey  string // snake_case version, e.g. "id", "name"
+	Name     string  // e.g. "ID", "Name"
+	TypeExpr string  // e.g. "string", "bool", "int"
+	YAMLKey  string  // snake_case version, e.g. "id", "name"
+}
+
+// Analyzer holds the configuration for the analysis pass.
+type Analyzer struct {
+	Config *Config
+}
+
+// NewAnalyzer creates a new Analyzer.
+func NewAnalyzer(cfg *Config) *Analyzer {
+	return &Analyzer{Config: cfg}
+}
+
+// ResolveFixtureCategory maps return types to fixture categories using the config map.
+func (a *Analyzer) ResolveFixtureCategory(returnType string) (string, bool) {
+	for category, typeExpr := range a.Config.FixtureBuilderMap {
+		if typeExpr == returnType {
+			return category, true
+		}
+	}
+	return "", false
 }
 
 // AnalyzePackages analyzes loaded packages and extracts interface and struct information.
 func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, error) {
+	// For now, load default config for analysis
+	cfg, err := LoadConfig("mockrex.yaml")
+	if err != nil {
+		return nil, nil, err
+	}
+	a := NewAnalyzer(cfg)
+	return a.Analyze(pkgs)
+}
+
+// Analyze analyzes loaded packages and extracts interface and struct information.
+func (a *Analyzer) Analyze(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, error) {
 	var interfaces []InterfaceInfo
 	var structs []StructInfo
 
@@ -97,7 +132,7 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 						continue
 					}
 
-					methodInfo := extractMethodInfo(method, pkg, qualifier)
+					methodInfo := a.extractMethodInfo(method, pkg, qualifier, ifaceInfo.Name)
 					ifaceInfo.Methods = append(ifaceInfo.Methods, methodInfo)
 
 					// Collect structs used in this method
@@ -154,7 +189,7 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 		// Find the package directory
 		var pkgDir string
 		for _, p := range pkgs {
-			if p.PkgPath == pkg.Path() {
+			if pkg != nil && p.PkgPath == pkg.Path() {
 				pkgDir = p.Dir
 				break
 			}
@@ -190,13 +225,13 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 	return interfaces, structs, nil
 }
 
-// extractMethodInfo extracts method information from a types.Func.
-func extractMethodInfo(method *types.Func, pkg *packages.Package, qualifier types.Qualifier) MethodInfo {
+func (a *Analyzer) extractMethodInfo(method *types.Func, pkg *packages.Package, qualifier types.Qualifier, ifaceName string) MethodInfo {
 	sig := method.Type().(*types.Signature)
 	methodInfo := MethodInfo{
-		Name:       method.Name(),
-		Signature:  " " + types.TypeString(sig, qualifier),
-		IsVariadic: sig.Variadic(),
+		Name:          method.Name(),
+		QualifiedName: ifaceName + "." + method.Name(),
+		Signature:     " " + types.TypeString(sig, qualifier),
+		IsVariadic:    sig.Variadic(),
 	}
 
 	// Extract params
@@ -211,7 +246,6 @@ func extractMethodInfo(method *types.Func, pkg *packages.Package, qualifier type
 		isVariadic := sig.Variadic() && i == params.Len()-1
 		typeExpr := types.TypeString(param.Type(), qualifier)
 		if isVariadic {
-			// types.TypeString for variadic param returns "[]T", we want "T"
 			if slice, ok := param.Type().(*types.Slice); ok {
 				typeExpr = types.TypeString(slice.Elem(), qualifier)
 			}
@@ -226,67 +260,47 @@ func extractMethodInfo(method *types.Func, pkg *packages.Package, qualifier type
 
 	// Extract results
 	results := sig.Results()
+	methodInfo.IsVoid = results.Len() == 0
 	for i := 0; i < results.Len(); i++ {
 		result := results.At(i)
+		typeExpr := types.TypeString(result.Type(), qualifier)
+		methodInfo.ReturnTypes = append(methodInfo.ReturnTypes, typeExpr)
+		
 		name := result.Name()
 		if name == "" {
 			name = fmt.Sprintf("ret%d", i)
 		}
 		methodInfo.Results = append(methodInfo.Results, ParamInfo{
 			Name:     name,
-			TypeExpr: types.TypeString(result.Type(), qualifier),
+			TypeExpr: typeExpr,
 		})
+	}
+
+	if results.Len() > 0 {
+		last := results.At(results.Len() - 1)
+		methodInfo.HasErrorReturn = types.TypeString(last.Type(), nil) == "error"
+		
+		// If first return is an entity, try to resolve fixture category
+		first := results.At(0)
+		firstType := types.TypeString(first.Type(), nil)
+		if cat, ok := a.ResolveFixtureCategory(firstType); ok {
+			methodInfo.BuilderCategory = cat
+		}
 	}
 
 	return methodInfo
 }
 
-// hasUnexportedTypesInType checks if a type contains unexported types.
-func hasUnexportedTypesInType(typ types.Type) bool {
-	switch t := typ.(type) {
-	case *types.Named:
-		// Check if the type name starts with lowercase (unexported)
-		obj := t.Obj()
-		if obj == nil {
-			return false
-		}
-		name := obj.Name()
-		// Skip basic types like error, any, etc.
-		if isBasicType(name) || name == "error" || name == "any" {
-			return false
-		}
-		// Check if first character is lowercase
-		if len(name) > 0 {
-			firstChar := name[0]
-			return firstChar >= 'a' && firstChar <= 'z'
-		}
-		return false
-	case *types.Pointer:
-		return hasUnexportedTypesInType(t.Elem())
-	case *types.Slice:
-		return hasUnexportedTypesInType(t.Elem())
-	case *types.Array:
-		return hasUnexportedTypesInType(t.Elem())
-	}
-	return false
-}
-
-// collectStructsFromType recursively finds all named struct types within a type.
 func collectStructsFromType(typ types.Type, structTypes map[string]*types.Named) {
 	switch t := typ.(type) {
 	case *types.Named:
-		// Check if it's a struct
 		if _, ok := t.Underlying().(*types.Struct); ok {
-			// Skip if unexported or basic type (like error)
 			if !t.Obj().Exported() || t.Obj().Name() == "error" {
 				return
 			}
 			key := t.Obj().Pkg().Path() + "." + t.Obj().Name()
 			structTypes[key] = t
 		}
-		// Also check underlying types for nested structs?
-		// No, the spec says "referenced in port methods", so we only care about the top-level named types
-		// that appear in the signature.
 	case *types.Pointer:
 		collectStructsFromType(t.Elem(), structTypes)
 	case *types.Slice:
@@ -299,7 +313,6 @@ func collectStructsFromType(typ types.Type, structTypes map[string]*types.Named)
 	case *types.Chan:
 		collectStructsFromType(t.Elem(), structTypes)
 	case *types.Signature:
-		// Recurse into params and results
 		params := t.Params()
 		for i := 0; i < params.Len(); i++ {
 			collectStructsFromType(params.At(i).Type(), structTypes)
@@ -311,69 +324,49 @@ func collectStructsFromType(typ types.Type, structTypes map[string]*types.Named)
 	}
 }
 
+func hasUnexportedTypesInType(typ types.Type) bool {
+	switch t := typ.(type) {
+	case *types.Named:
+		if t.Obj().Name() == "error" {
+			return false
+		}
+		if !t.Obj().Exported() {
+			fmt.Printf("DEBUG: Unexported type found: %s\n", t.Obj().Name())
+			return true
+		}
+		return hasUnexportedTypesInType(t.Underlying())
+	case *types.Pointer:
+		return hasUnexportedTypesInType(t.Elem())
+	case *types.Slice:
+		return hasUnexportedTypesInType(t.Elem())
+	case *types.Map:
+		return hasUnexportedTypesInType(t.Key()) || hasUnexportedTypesInType(t.Elem())
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if hasUnexportedTypesInType(t.Field(i).Type()) {
+				return true
+			}
+		}
+	}
+	return false
+}
 // toSnakeCase converts a CamelCase string to snake_case.
 func toSnakeCase(s string) string {
 	var result []rune
 	for i, r := range s {
 		if i > 0 && r >= 'A' && r <= 'Z' {
-			// Check if previous rune is lowercase or next rune is lowercase
-			if len(result) > 0 {
-				prev := result[len(result)-1]
-				if prev >= 'a' && prev <= 'z' {
-					result = append(result, '_')
-				} else if i+1 < len(s) {
-					next := s[i+1]
-					if next >= 'a' && next <= 'z' {
-						result = append(result, '_')
-					}
-				}
+			// Add underscore before uppercase if it's not the first letter
+			// and either the previous or next character is lowercase.
+			// This handles acronyms like ID -> id.
+			prevLower := (i > 0 && s[i-1] >= 'a' && s[i-1] <= 'z')
+			nextLower := (i+1 < len(s) && s[i+1] >= 'a' && s[i+1] <= 'z')
+			
+			if prevLower || nextLower {
+				result = append(result, '_')
 			}
 		}
-		result = append(result, r)
+		result = append(result, rune(strings.ToLower(string(r))[0]))
 	}
-	return strings.ToLower(string(result))
+	return string(result)
 }
 
-// isBasicType checks if a type expression is a Go basic type.
-func isBasicType(typeExpr string) bool {
-	basicTypes := []string{
-		"string", "bool", "int", "int8", "int16", "int32", "int64",
-		"uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
-		"float32", "float64", "complex64", "complex128",
-		"error", "context.Context", "any", "interface{}",
-	}
-
-	for _, bt := range basicTypes {
-		if typeExpr == bt || strings.HasPrefix(typeExpr, bt+"|") {
-			return true
-		}
-	}
-
-	// Check for pointers to basic types
-	cleanType := strings.TrimPrefix(typeExpr, "*")
-	for _, bt := range basicTypes {
-		if cleanType == bt {
-			return true
-		}
-	}
-
-	return false
-}
-
-// FindInterfaceInAST finds an interface declaration in a package's AST.
-// This is used for testing to verify interface detection.
-func FindInterfaceInAST(pkg *packages.Package, ifaceName string) (ast.Expr, bool) {
-	for _, file := range pkg.Syntax {
-		ast.Inspect(file, func(n ast.Node) bool {
-			if spec, ok := n.(*ast.TypeSpec); ok {
-				if spec.Name.Name == ifaceName {
-					if ifaceType, ok := spec.Type.(*ast.InterfaceType); ok {
-						return ifaceType != nil
-					}
-				}
-			}
-			return true
-		})
-	}
-	return nil, false
-}

@@ -1,18 +1,45 @@
 package mockrex
 
-import "flag"
+import (
+	"flag"
+	"os"
+
+	"gopkg.in/yaml.v3"
+)
 
 // Config holds the configuration for the mockrex generator.
 type Config struct {
-	Packages    []string
-	DryRun      bool
-	BuildersOut string
-	ForceTyped  bool
+	Packages          []string
+	DryRun            bool
+	BuildersOut       string
+	ForceTyped        bool
+	FixtureBuilderMap map[string]string `yaml:"fixture_builder_map"`
+}
+
+// LoadConfig parses mockrex.yaml if it exists.
+func LoadConfig(path string) (*Config, error) {
+	cfg := &Config{
+		FixtureBuilderMap: make(map[string]string),
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return cfg, nil // Return empty config if file doesn't exist
+		}
+		return nil, err
+	}
+	if err := yaml.Unmarshal(data, cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }
 
 // ParseFlags parses CLI flags and returns a Config.
 func ParseFlags(args []string) (*Config, error) {
-	var cfg Config
+	cfg, err := LoadConfig("mockrex.yaml")
+	if err != nil {
+		return nil, err
+	}
 
 	fs := flag.NewFlagSet("mockrex", flag.ContinueOnError)
 	fs.Var(&stringSliceValue{&cfg.Packages}, "packages", "Package patterns to load (e.g., ./internal/...)")
@@ -24,7 +51,7 @@ func ParseFlags(args []string) (*Config, error) {
 		return nil, err
 	}
 
-	return &cfg, nil
+	return cfg, nil
 }
 
 // stringSliceValue implements flag.Value for a string slice.
