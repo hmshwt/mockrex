@@ -51,3 +51,11 @@ generate-builders:
 # Test generated builders
 test-builders:
     @cd examples/mockapp && go test ./test/builders/...
+
+# Test fixtures (Phase 3)
+test-fixtures:
+    @cd examples/mockapp && go test ./test/builders/... -run TestLoadFixtures
+
+# Test all example app tests
+test-example:
+    @cd examples/mockapp && go test ./...

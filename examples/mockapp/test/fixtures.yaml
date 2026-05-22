@@ -1,0 +1,48 @@
+# fixtures.yaml - named test data for UniversalMocker
+# This file defines named fixtures that can be referenced in test scenarios.
+# Note: Use singular category names (user, order) not plural (users, orders)
+
+user:
+  validUserA:
+    id: "user-123"
+    name: "Alice"
+    role: "member"
+    active: true
+
+  adminUser:
+    id: "admin-001"
+    name: "Bob"
+    role: "admin"
+    active: true
+
+  inactiveUser:
+    id: "user-456"
+    name: "Charlie"
+    role: "member"
+    active: false
+
+  notFound:    # Special sentinel: nil value — triggers "not found" error path in ApplyFixtures
+
+order:
+  pendingOrder:
+    id: "order-123"
+    user_id: "user-123"
+    amount: 5000
+    status: "pending"
+    completed: false
+
+  completedOrder:
+    id: "order-456"
+    user_id: "admin-001"
+    amount: 10000
+    status: "completed"
+    completed: true
+
+  highValueOrder:
+    id: "order-789"
+    user_id: "user-123"
+    amount: 50000
+    status: "pending"
+    completed: false
+
+  notFound:    # Special sentinel: nil value for order not found scenarios

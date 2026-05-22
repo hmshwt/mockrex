@@ -3,13 +3,57 @@ package builders
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"sync"
+
+	"gopkg.in/yaml.v3"
 
 {{- range $pkgPath, $ := .UniquePackagePaths}}
 	"{{$pkgPath}}"
 {{- end }}
 )
+
+// LoadFixtures reads the fixtures.yaml file at path and populates the builder registries.
+// Call this once in TestMain before any tests run.
+//
+// Example:
+//   func TestMain(m *testing.M) {
+//       if err := builders.LoadFixtures("../../test/fixtures.yaml"); err != nil {
+//           log.Fatal(err)
+//       }
+//       os.Exit(m.Run())
+//   }
+func LoadFixtures(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("LoadFixtures: cannot read %q: %w", path, err)
+	}
+
+	// Top-level is map[category]map[fixtureName]map[string]interface{}
+	var raw map[string]map[string]map[string]interface{}
+	if err := yaml.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("LoadFixtures: invalid YAML in %q: %w", path, err)
+	}
+
+	for category, entries := range raw {
+		for name, fields := range entries {
+			ref := category + "." + name
+			if fields == nil {
+				// nil entry is a sentinel — register as nil so ApplyFixtures can
+				// detect it and return the appropriate "not found" error
+				if err := RegisterNil(ref); err != nil {
+					return fmt.Errorf("LoadFixtures: %w", err)
+				}
+				continue
+			}
+			if err := RegisterFromMap(ref, category, fields); err != nil {
+				return fmt.Errorf("LoadFixtures: entry %q: %w", ref, err)
+			}
+		}
+	}
+	return nil
+}
 
 // Fixture registry holds all fixture data populated by LoadFixtures.
 var fixtureRegistry struct {
