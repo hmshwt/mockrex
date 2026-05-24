@@ -5,10 +5,7 @@ import (
 )
 
 func TestAnalyze_ExtractsMethods(t *testing.T) {
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
-	if err != nil {
-		t.Fatalf("LoadPackages failed: %v", err)
-	}
+	pkgs := loadMockappPackages(t)
 
 	interfaces, _, err := AnalyzePackages(pkgs)
 	if err != nil {
@@ -54,10 +51,7 @@ func TestAnalyze_ExtractsMethods(t *testing.T) {
 }
 
 func TestAnalyze_HandlesUnexportedTypes(t *testing.T) {
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
-	if err != nil {
-		t.Fatalf("LoadPackages failed: %v", err)
-	}
+	pkgs := loadMockappPackages(t)
 
 	interfaces, _, err := AnalyzePackages(pkgs)
 	if err != nil {
@@ -100,10 +94,7 @@ func TestAnalyze_HandlesUnexportedTypes(t *testing.T) {
 }
 
 func TestAnalyze_DetectsStructsInMethods(t *testing.T) {
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
-	if err != nil {
-		t.Fatalf("LoadPackages failed: %v", err)
-	}
+	pkgs := loadMockappPackages(t)
 
 	_, structs, err := AnalyzePackages(pkgs)
 	if err != nil {
@@ -134,10 +125,7 @@ func TestAnalyze_DetectsStructsInMethods(t *testing.T) {
 func TestAnalyze_IgnoresNonPortStructs(t *testing.T) {
 	// This test verifies that only types used in port methods are detected
 	// The example app should have User, Order, and orderID (unexported type used in OrderRepo)
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
-	if err != nil {
-		t.Fatalf("LoadPackages failed: %v", err)
-	}
+	pkgs := loadMockappPackages(t)
 
 	_, structs, err := AnalyzePackages(pkgs)
 	if err != nil {
@@ -173,7 +161,7 @@ func TestAnalyze_IgnoresNonPortStructs(t *testing.T) {
 
 func TestAnalyze_EmptyPackage(t *testing.T) {
 	// Test with the current package (has no interfaces)
-	pkgs, err := LoadPackages([]string{"."}) // Current package
+	pkgs, err := LoadPackages([]string{"."}) // Current package (different from mockapp)
 	if err != nil {
 		t.Fatalf("LoadPackages failed: %v", err)
 	}
@@ -196,10 +184,7 @@ func TestAnalyze_EmptyPackage(t *testing.T) {
 func TestCLI_DryRun_PrintsFoundInterfaces(t *testing.T) {
 	// Integration test: run the CLI and check dry-run output
 	// This is a basic smoke test to ensure the CLI runs without crashing
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
-	if err != nil {
-		t.Fatalf("LoadPackages failed: %v", err)
-	}
+	pkgs := loadMockappPackages(t)
 
 	interfaces, structs, err := AnalyzePackages(pkgs)
 	if err != nil {

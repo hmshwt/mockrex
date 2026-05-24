@@ -7,11 +7,8 @@ import (
 )
 
 func TestLoadPackages_FindsInterfaces(t *testing.T) {
-	// Test with the example app - use path relative to repo root
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
-	if err != nil {
-		t.Fatalf("LoadPackages failed: %v", err)
-	}
+	// Test with the example app - use shared fixture for better performance
+	pkgs := loadMockappPackages(t)
 
 	if len(pkgs) == 0 {
 		t.Fatal("Expected to find at least one package")
