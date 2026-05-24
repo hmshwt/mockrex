@@ -11,10 +11,17 @@ func ApplyFixtures(t *testing.T, mock interface{}, fixtureMap map[string]string)
 		switch interfaceName {
 		{{range .Interfaces}}
 		case "{{.Name}}":
+			{{if .HasUnexported}}
 			m, ok := mock.(*{{.Name}}Mock)
 			if !ok {
 				return fmt.Errorf("ApplyFixtures: expected %sMock, got %T", "{{.Name}}", mock)
 			}
+			{{else}}
+			m, ok := mock.(*UniversalMock)
+			if !ok {
+				return fmt.Errorf("ApplyFixtures: expected UniversalMock, got %T", mock)
+			}
+			{{end}}
 			_ = m // prevent "declared and not used" if no fixtures are applied
 			switch methodName {
 			{{range .Methods}}
@@ -24,7 +31,11 @@ func ApplyFixtures(t *testing.T, mock interface{}, fixtureMap map[string]string)
 				}
 				{{if .BuilderCategory}}
 				if ref == "{{.BuilderCategory}}.notFound" {
+					{{if .HasUnexported}}
 					m.Set{{.Name}}Return({{if .HasErrorReturn}}nil, {{end}}fmt.Errorf("not found"))
+					{{else}}
+					m.SetReturn("{{.Name}}", {{if .HasErrorReturn}}nil, {{end}}fmt.Errorf("not found"))
+					{{end}}
 					continue
 				}
 				result, err := builders.Resolve{{.BuilderCategory | title}}(ref)
@@ -32,10 +43,18 @@ func ApplyFixtures(t *testing.T, mock interface{}, fixtureMap map[string]string)
 					return fmt.Errorf("ApplyFixtures: %w", err)
 				}
 				if result == nil {
-					 m.Set{{.Name}}Return({{if .HasErrorReturn}}nil, {{end}}fmt.Errorf("not found"))
-					 continue
+					{{if .HasUnexported}}
+					m.Set{{.Name}}Return({{if .HasErrorReturn}}nil, {{end}}fmt.Errorf("not found"))
+					{{else}}
+					m.SetReturn("{{.Name}}", {{if .HasErrorReturn}}nil, {{end}}fmt.Errorf("not found"))
+					{{end}}
+					continue
 				}
+				{{if .HasUnexported}}
 				m.Set{{.Name}}Return(result{{if .HasErrorReturn}}, nil{{end}})
+				{{else}}
+				m.SetReturn("{{.Name}}", result{{if .HasErrorReturn}}, nil{{end}})
+				{{end}}
 				{{else}}
 				// Method does not return a known fixture type
 				{{end}}

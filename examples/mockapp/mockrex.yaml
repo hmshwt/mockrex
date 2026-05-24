@@ -1,0 +1,4 @@
+# mockrex.yaml - configuration for UniversalMocker generator
+fixture_builder_map:
+  user: "*github.com/hmshwt/mockrex/examples/mockapp/entity.User"
+  order: "*github.com/hmshwt/mockrex/examples/mockapp/entity.Order"

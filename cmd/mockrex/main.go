@@ -58,6 +58,13 @@ func main() {
 				log.Fatalf("Failed to generate mocks: %v", err)
 			}
 			fmt.Printf("✅ Generated mocks\n")
+
+			// Generate apply_fixtures.go
+			fmt.Printf("Generating apply_fixtures.go...\n")
+			if _, err := mockrex.WriteApplyFixtures(interfaces, pkgs, "apply_fixtures.go"); err != nil {
+				log.Fatalf("Failed to generate apply_fixtures: %v", err)
+			}
+			fmt.Printf("✅ Generated apply_fixtures.go\n")
 		} else {
 			fmt.Println("No interfaces found to generate mocks for")
 		}

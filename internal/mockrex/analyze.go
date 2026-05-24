@@ -3,6 +3,8 @@ package mockrex
 import (
 	"fmt"
 	"go/types"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -78,11 +80,35 @@ func (a *Analyzer) ResolveFixtureCategory(returnType string) (string, bool) {
 
 // AnalyzePackages analyzes loaded packages and extracts interface and struct information.
 func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, error) {
-	// For now, load default config for analysis
-	cfg, err := LoadConfig("mockrex.yaml")
-	if err != nil {
-		return nil, nil, err
+	// Try to load config from a common parent directory
+	var cfg *Config
+
+	// Find a common parent directory for all packages
+	if len(pkgs) > 0 {
+		// Start with the first package's directory and go up to find mockrex.yaml
+		configDir := pkgs[0].Dir
+		for configDir != "/" && configDir != "." {
+			configPath := configDir + "/mockrex.yaml"
+			// Check if file exists first
+			if _, err := os.Stat(configPath); err == nil {
+				cfg, _ = LoadConfig(configPath)
+				if cfg != nil && len(cfg.FixtureBuilderMap) > 0 {
+					break
+				}
+			}
+			// Go up one directory
+			configDir = filepath.Dir(configDir)
+		}
 	}
+
+	// If no config found, try current directory
+	if cfg == nil || len(cfg.FixtureBuilderMap) == 0 {
+		cfg, _ = LoadConfig("mockrex.yaml")
+		if cfg == nil {
+			cfg = &Config{FixtureBuilderMap: make(map[string]string)}
+		}
+	}
+
 	a := NewAnalyzer(cfg)
 	return a.Analyze(pkgs)
 }
@@ -331,7 +357,6 @@ func hasUnexportedTypesInType(typ types.Type) bool {
 			return false
 		}
 		if !t.Obj().Exported() {
-			fmt.Printf("DEBUG: Unexported type found: %s\n", t.Obj().Name())
 			return true
 		}
 		return hasUnexportedTypesInType(t.Underlying())
