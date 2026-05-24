@@ -1,67 +1,14 @@
 package mockrex
 
 import (
-	"fmt"
 	"go/types"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/hmshwt/mockrex/internal/mockrex/utils"
 )
-
-// InterfaceInfo holds information about a discovered interface.
-type InterfaceInfo struct {
-	PackagePath   string
-	PackageName   string
-	PackageDir    string
-	Name          string
-	Methods       []MethodInfo
-	HasUnexported bool     // true if any method uses unexported types
-	Imports       []string // import paths needed for this interface
-}
-
-// MethodInfo holds information about a method.
-type MethodInfo struct {
-	Name            string
-	QualifiedName   string // "Interface.Method"
-	Params          []ParamInfo
-	Results         []ParamInfo
-	ReturnTypes     []string // Type expressions of results
-	BuilderCategory string   // populated if first return is a known fixture type
-	HasErrorReturn  bool
-	IsVoid          bool
-	Signature       string
-	IsVariadic      bool
-}
-
-// ParamInfo holds information about a parameter or return value.
-type ParamInfo struct {
-	Name       string
-	TypeExpr   string
-	IsVariadic bool
-}
-
-// StructInfo holds information about a discovered struct.
-type StructInfo struct {
-	PackagePath string
-	PackageName string
-	PackageDir  string
-	Name        string
-	Fields      []FieldInfo
-}
-
-// FieldInfo holds information about a struct field.
-type FieldInfo struct {
-	Name     string  // e.g. "ID", "Name"
-	TypeExpr string  // e.g. "string", "bool", "int"
-	YAMLKey  string  // snake_case version, e.g. "id", "name"
-}
-
-// Analyzer holds the configuration for the analysis pass.
-type Analyzer struct {
-	Config *Config
-}
 
 // ResolveFixtureCategory maps return types to fixture categories using the config map.
 func (a *Analyzer) ResolveFixtureCategory(returnType string) (string, bool) {
@@ -231,7 +178,7 @@ func (a *Analyzer) Analyze(pkgs []*packages.Package) ([]InterfaceInfo, []StructI
 			}
 
 			typeExpr := types.TypeString(field.Type(), nil)
-			yamlKey := toSnakeCase(field.Name())
+			yamlKey := utils.ToSnakeCase(field.Name())
 
 			structInfo.Fields = append(structInfo.Fields, FieldInfo{
 				Name:     field.Name(),
@@ -245,148 +192,3 @@ func (a *Analyzer) Analyze(pkgs []*packages.Package) ([]InterfaceInfo, []StructI
 
 	return interfaces, structs, nil
 }
-
-func (a *Analyzer) extractMethodInfo(method *types.Func, pkg *packages.Package, qualifier types.Qualifier, ifaceName string) MethodInfo {
-	sig := method.Type().(*types.Signature)
-	methodInfo := MethodInfo{
-		Name:          method.Name(),
-		QualifiedName: ifaceName + "." + method.Name(),
-		Signature:     " " + types.TypeString(sig, qualifier),
-		IsVariadic:    sig.Variadic(),
-	}
-
-	// Extract params
-	params := sig.Params()
-	for i := 0; i < params.Len(); i++ {
-		param := params.At(i)
-		name := param.Name()
-		if name == "" {
-			name = fmt.Sprintf("arg%d", i)
-		}
-
-		isVariadic := sig.Variadic() && i == params.Len()-1
-		typeExpr := types.TypeString(param.Type(), qualifier)
-		if isVariadic {
-			if slice, ok := param.Type().(*types.Slice); ok {
-				typeExpr = types.TypeString(slice.Elem(), qualifier)
-			}
-		}
-
-		methodInfo.Params = append(methodInfo.Params, ParamInfo{
-			Name:       name,
-			TypeExpr:   typeExpr,
-			IsVariadic: isVariadic,
-		})
-	}
-
-	// Extract results
-	results := sig.Results()
-	methodInfo.IsVoid = results.Len() == 0
-	for i := 0; i < results.Len(); i++ {
-		result := results.At(i)
-		typeExpr := types.TypeString(result.Type(), qualifier)
-		methodInfo.ReturnTypes = append(methodInfo.ReturnTypes, typeExpr)
-		
-		name := result.Name()
-		if name == "" {
-			name = fmt.Sprintf("ret%d", i)
-		}
-		methodInfo.Results = append(methodInfo.Results, ParamInfo{
-			Name:     name,
-			TypeExpr: typeExpr,
-		})
-	}
-
-	if results.Len() > 0 {
-		last := results.At(results.Len() - 1)
-		methodInfo.HasErrorReturn = types.TypeString(last.Type(), nil) == "error"
-		
-		// If first return is an entity, try to resolve fixture category
-		first := results.At(0)
-		firstType := types.TypeString(first.Type(), nil)
-		if cat, ok := a.ResolveFixtureCategory(firstType); ok {
-			methodInfo.BuilderCategory = cat
-		}
-	}
-
-	return methodInfo
-}
-
-func collectStructsFromType(typ types.Type, structTypes map[string]*types.Named) {
-	switch t := typ.(type) {
-	case *types.Named:
-		if _, ok := t.Underlying().(*types.Struct); ok {
-			if !t.Obj().Exported() || t.Obj().Name() == "error" {
-				return
-			}
-			key := t.Obj().Pkg().Path() + "." + t.Obj().Name()
-			structTypes[key] = t
-		}
-	case *types.Pointer:
-		collectStructsFromType(t.Elem(), structTypes)
-	case *types.Slice:
-		collectStructsFromType(t.Elem(), structTypes)
-	case *types.Array:
-		collectStructsFromType(t.Elem(), structTypes)
-	case *types.Map:
-		collectStructsFromType(t.Key(), structTypes)
-		collectStructsFromType(t.Elem(), structTypes)
-	case *types.Chan:
-		collectStructsFromType(t.Elem(), structTypes)
-	case *types.Signature:
-		params := t.Params()
-		for i := 0; i < params.Len(); i++ {
-			collectStructsFromType(params.At(i).Type(), structTypes)
-		}
-		results := t.Results()
-		for i := 0; i < results.Len(); i++ {
-			collectStructsFromType(results.At(i).Type(), structTypes)
-		}
-	}
-}
-
-func hasUnexportedTypesInType(typ types.Type) bool {
-	switch t := typ.(type) {
-	case *types.Named:
-		if t.Obj().Name() == "error" {
-			return false
-		}
-		if !t.Obj().Exported() {
-			return true
-		}
-		return hasUnexportedTypesInType(t.Underlying())
-	case *types.Pointer:
-		return hasUnexportedTypesInType(t.Elem())
-	case *types.Slice:
-		return hasUnexportedTypesInType(t.Elem())
-	case *types.Map:
-		return hasUnexportedTypesInType(t.Key()) || hasUnexportedTypesInType(t.Elem())
-	case *types.Struct:
-		for i := 0; i < t.NumFields(); i++ {
-			if hasUnexportedTypesInType(t.Field(i).Type()) {
-				return true
-			}
-		}
-	}
-	return false
-}
-// toSnakeCase converts a CamelCase string to snake_case.
-func toSnakeCase(s string) string {
-	var result []rune
-	for i, r := range s {
-		if i > 0 && r >= 'A' && r <= 'Z' {
-			// Add underscore before uppercase if it's not the first letter
-			// and either the previous or next character is lowercase.
-			// This handles acronyms like ID -> id.
-			prevLower := (i > 0 && s[i-1] >= 'a' && s[i-1] <= 'z')
-			nextLower := (i+1 < len(s) && s[i+1] >= 'a' && s[i+1] <= 'z')
-			
-			if prevLower || nextLower {
-				result = append(result, '_')
-			}
-		}
-		result = append(result, rune(strings.ToLower(string(r))[0]))
-	}
-	return string(result)
-}
-
