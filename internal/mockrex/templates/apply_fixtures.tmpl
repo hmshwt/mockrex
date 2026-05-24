@@ -67,3 +67,54 @@ func ApplyFixtures(t *testing.T, mock interface{}, fixtureMap map[string]string)
 	}
 	return nil
 }
+
+{{range .Interfaces}}
+{{$interfaceName := .Name}}
+{{$hasUnexported := .HasUnexported}}
+
+// Assert{{$interfaceName}}Calls checks call expectations for {{$interfaceName}}.
+// callExpectations maps "Interface.Method" to expected call count.
+func Assert{{$interfaceName}}Calls(t *testing.T, mock interface{}, callExpectations map[string]int) {
+	t.Helper()
+	for qualifiedMethod, n := range callExpectations {
+		{{if .HasUnexported}}
+		m, ok := mock.(*{{$interfaceName}}Mock)
+		if !ok {
+			t.Errorf("Assert{{$interfaceName}}Calls: expected {{$interfaceName}}Mock, got %T", mock)
+			continue
+		}
+		{{else}}
+		m, ok := mock.(*UniversalMock)
+		if !ok {
+			t.Errorf("Assert{{$interfaceName}}Calls: expected UniversalMock, got %T", mock)
+			continue
+		}
+		{{end}}
+
+		// Extract method name from "Interface.Method" format
+		parts := strings.Split(qualifiedMethod, ".")
+		if len(parts) != 2 {
+			t.Errorf("Assert{{$interfaceName}}Calls: invalid method key %q", qualifiedMethod)
+			continue
+		}
+		interfaceName, methodName := parts[0], parts[1]
+
+		if interfaceName != "{{$interfaceName}}" {
+			continue // Skip if not for this interface
+		}
+
+		switch methodName {
+		{{range .Methods}}
+		case "{{.Name}}":
+			{{if $hasUnexported}}
+			m.Assert{{.Name}}CalledTimes(t, n)
+			{{else}}
+			m.AssertCalledTimes(t, "{{$interfaceName}}.{{.Name}}", n)
+			{{end}}
+		{{end}}
+		default:
+			t.Errorf("Assert{{$interfaceName}}Calls: unknown method %q for {{$interfaceName}}", methodName)
+		}
+	}
+}
+{{end}}
