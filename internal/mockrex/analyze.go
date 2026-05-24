@@ -63,11 +63,6 @@ type Analyzer struct {
 	Config *Config
 }
 
-// NewAnalyzer creates a new Analyzer.
-func NewAnalyzer(cfg *Config) *Analyzer {
-	return &Analyzer{Config: cfg}
-}
-
 // ResolveFixtureCategory maps return types to fixture categories using the config map.
 func (a *Analyzer) ResolveFixtureCategory(returnType string) (string, bool) {
 	for category, typeExpr := range a.Config.FixtureBuilderMap {
@@ -109,7 +104,7 @@ func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, e
 		}
 	}
 
-	a := NewAnalyzer(cfg)
+	a := &Analyzer{Config: cfg}
 	return a.Analyze(pkgs)
 }
 
