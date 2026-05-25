@@ -1,5 +1,7 @@
 package ports
 
+
+//go:generate mockrex
 import (
 	"context"
 

@@ -15,9 +15,24 @@ func main() {
 		log.Fatalf("Failed to parse flags: %v", err)
 	}
 
-	if len(cfg.Packages) == 0 {
-		fmt.Println("Usage: mockrex -packages <pattern> [-dry-run]")
-		fmt.Println("Example: mockrex -packages ./internal/... -dry-run")
+	// Handle special modes first
+	if cfg.CheckFixtures {
+		// Fixture drift detection mode
+		if err := checkFixtures(cfg); err != nil {
+			log.Fatalf("Fixture drift check failed: %v", err)
+		}
+		return
+	}
+
+	if len(cfg.Packages) == 0 && !cfg.DryRun && !cfg.CheckFixtures {
+		fmt.Println("Usage: mockrex -packages <pattern> [options]")
+		fmt.Println("Example: mockrex -packages ./internal/...")
+		fmt.Println("\nOptions:")
+		fmt.Println("  -dry-run                  Print found interfaces and structs without generating code")
+		fmt.Println("  -typed                     Force typed mocks for all interfaces")
+		fmt.Println("  -insert-go-generate       Insert //go:generate comments into source files")
+		fmt.Println("  -check-fixtures            Check for fixture drift without generating code")
+		fmt.Println("  -check-fixtures-strict     Fail on unused fixtures")
 		os.Exit(1)
 	}
 
@@ -39,9 +54,16 @@ func main() {
 	} else {
 		fmt.Printf("Found %d interfaces and %d structs\n", len(interfaces), len(structs))
 
+		// Insert go:generate comments if requested
+		if cfg.InsertGoGenerate {
+			if err := insertGoGenerate(interfaces, cfg); err != nil {
+				log.Fatalf("Failed to insert go:generate comments: %v", err)
+			}
+		}
+
 		// Generate builders
-		outputPath := cfg.BuildersOut
 		if len(structs) > 0 {
+			outputPath := cfg.BuildersOut
 			fmt.Printf("Generating %s...\n", outputPath)
 			if _, err := mockrex.WriteBuilders(outputPath, structs, pkgs); err != nil {
 				log.Fatalf("Failed to generate builders: %v", err)
