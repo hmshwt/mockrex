@@ -3,91 +3,81 @@
 default:
     @just --list
 
-# Build the mockrex CLI
+# Build the mockrex CLI binary
 build:
     @go build -o build/mockrex ./cmd/mockrex
 
-# Run mockrex with dry-run on example app
-run-example:
-    @just build
-    @cd examples/mockapp && ../../build/mockrex -packages ./internal/... -dry-run
+# Run mockrex in dry-run mode on the example app
+run-example: build
+    @just _setup-base mockapp-run
+    @cd temp/mockapp-run && ../../build/mockrex -dry-run
+    @rm -rf temp/mockapp-run
 
-# Run tests
-test:
-    @go test -v ./...
-
-# Run tests with coverage
-test-coverage:
-    @go test -v -coverprofile=coverage.out ./...
-    @go tool cover -html=coverage.out -o coverage.html
-
-# Clean build artifacts
-clean:
-    @rm -rf build/
-    @rm -f coverage.out coverage.html
-
-# Install dependencies
+# Download and tidy Go dependencies
 deps:
     @go mod download
     @go mod tidy
 
-# Format code
+# Format code using `go fmt`
 fmt:
     @go fmt ./...
 
-# Run linter
+# Run `golangci-lint` on all packages
 lint:
     @golangci-lint run ./...
 
-# Run mockrex on example app (no dry-run)
-generate-example:
-    @just build
-    @cd examples/mockapp && ../../build/mockrex -packages ./...
+# Remove build artifacts and temporary files
+clean:
+    @rm -rf build/
+    @rm -f coverage.out coverage.html
+    @rm -rf temp/
 
-# Generate builders for example app
-generate-builders:
-    @just build
-    @cd examples/mockapp && ../../build/mockrex -packages ./...
+# === TEST SETUP COMMANDS ===
 
-# Test generated builders
-test-builders:
-    @go test ./examples/mockapp/test/builders/...
+# Base setup: copy example app to temp directory
+_setup-base directory:
+    @rm -rf temp/{{directory}}
+    @mkdir -p temp/{{directory}}
+    @cp -r examples/mockapp/* temp/{{directory}}/
 
-# Test scenario runner integration on example app
-test-runner-example:
-    @go test ./examples/mockapp/usecases/...
+# Set up a specific app in the temp directory (usage: just test-setup <dir>)
+test-setup directory:
+    @echo "Setting up temp/{{directory}} from example app..."
+    @just _setup-base {{directory}}
+    @cd temp/{{directory}}/test/builders && mv builders_test.go.disabled builders_test.go && mv fixtures_test.go.disabled fixtures_test.go
+    @cd temp/{{directory}} && ../../build/mockrex
+    @echo "✅ Setup complete - temp/{{directory}} ready"
 
-# Test scenario runner in an isolated temporary directory
-test-isolated:
-    @rm -rf temp/mockapp
-    @mkdir -p temp
-    @cp -r examples/mockapp temp/mockapp
-    @cd temp/mockapp && go test ./...
+# Set up integration environment specifically in temp/mockapp-test
+test-setup-integration:
+    @just test-setup mockapp-test
 
-# Test fixtures (Phase 3)
-test-fixtures:
-    @cd examples/mockapp && go test ./test/builders/... -run TestLoadFixtures
+# Clean the entire temp/ workspace and set up integration environment
+test-setup-clean: clean test-setup-integration
 
-# Test all example app tests
-test-example:
-    @cd examples/mockapp && go test ./...
+# === TEST EXECUTION COMMANDS ===
 
-# Integration tests with isolated test environment
-test-integration:
-    @echo "Setting up isolated test environment..."
-    @rm -rf temp/mockapp-test
-    @mkdir -p temp/mockapp-test
-    @cp -r examples/mockapp/* temp/mockapp-test/
-    @cd temp/mockapp-test && ../../build/mockrex
-    @echo "Running tests in isolated environment..."
-    @cd temp/mockapp-test && go test ./... -v
-    @echo "✅ Integration tests complete - temp directory preserved at temp/mockapp-test for inspection"
+# Run unit and integration tests
+test: build test-setup-integration
+    @go test -v ./...
 
-# Clean up integration test environment for fresh run
-test-integration-clean:
-    @echo "Cleaning up for fresh test run..."
-    @rm -rf temp/mockapp-test
-    @just test-integration
+# Run unit tests only
+test-unit:
+    @go test -v ./...
 
-# CI uses clean runs (no leftover state)
-test-ci: test-integration-clean
+# Set up and run integration tests
+test-integration: test-setup-integration
+    @go test -v ./temp/mockapp-test/...
+    @echo "✅ Integration tests complete - temp/mockapp-test preserved for inspection"
+
+# Generate and open HTML coverage report
+test-coverage:
+    @go test -v -coverprofile=coverage.out ./...
+    @go tool cover -html=coverage.out -o coverage.html
+    @echo "Coverage report generated: coverage.html"
+
+# Run full test suite in a clean environment
+test-ci: test-setup-clean
+    @just test
+    @just clean
+    @echo "✅ CI tests complete - environment cleaned up"
