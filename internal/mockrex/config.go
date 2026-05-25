@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"gopkg.in/yaml.v3"
 )
@@ -26,6 +27,28 @@ type Config struct {
 	WriteFiles          bool
 }
 
+// FindAndLoadConfig searches for mockrex.yaml in parent directories and loads it.
+func FindAndLoadConfig(startDir string) (*Config, error) {
+	configDir := startDir
+	for configDir != "/" && configDir != "." {
+		configPath := filepath.Join(configDir, "mockrex.yaml")
+		if _, err := os.Stat(configPath); err == nil {
+			cfg, err := LoadConfig(configPath)
+			if err == nil && len(cfg.FixtureBuilderMap) > 0 {
+				return cfg, nil
+			}
+		}
+		parent := filepath.Dir(configDir)
+		if parent == configDir {
+			break
+		}
+		configDir = parent
+	}
+
+	// Fallback to local
+	return LoadConfig("mockrex.yaml")
+}
+
 // LoadConfig parses mockrex.yaml if it exists.
 func LoadConfig(path string) (*Config, error) {
 	cfg := &Config{
@@ -46,7 +69,7 @@ func LoadConfig(path string) (*Config, error) {
 
 // ParseFlags parses CLI flags and returns a Config.
 func ParseFlags(args []string) (*Config, error) {
-	cfg, err := LoadConfig("mockrex.yaml")
+	cfg, err := FindAndLoadConfig(".")
 	if err != nil {
 		return nil, err
 	}

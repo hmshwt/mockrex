@@ -2,8 +2,6 @@ package mockrex
 
 import (
 	"go/types"
-	"os"
-	"path/filepath"
 
 	"golang.org/x/tools/go/packages"
 
@@ -24,31 +22,14 @@ func (a *Analyzer) ResolveFixtureCategory(returnType string) (string, bool) {
 func AnalyzePackages(pkgs []*packages.Package) ([]InterfaceInfo, []StructInfo, error) {
 	// Try to load config from a common parent directory
 	var cfg *Config
+	var err error
 
-	// Find a common parent directory for all packages
 	if len(pkgs) > 0 {
-		// Start with the first package's directory and go up to find mockrex.yaml
-		configDir := pkgs[0].Dir
-		for configDir != "/" && configDir != "." {
-			configPath := configDir + "/mockrex.yaml"
-			// Check if file exists first
-			if _, err := os.Stat(configPath); err == nil {
-				cfg, _ = LoadConfig(configPath)
-				if cfg != nil && len(cfg.FixtureBuilderMap) > 0 {
-					break
-				}
-			}
-			// Go up one directory
-			configDir = filepath.Dir(configDir)
-		}
+		cfg, err = FindAndLoadConfig(pkgs[0].Dir)
 	}
 
-	// If no config found, try current directory
-	if cfg == nil || len(cfg.FixtureBuilderMap) == 0 {
-		cfg, _ = LoadConfig("mockrex.yaml")
-		if cfg == nil {
-			cfg = &Config{FixtureBuilderMap: make(map[string]string)}
-		}
+	if err != nil || cfg == nil {
+		cfg = &Config{FixtureBuilderMap: make(map[string]string)}
 	}
 
 	a := &Analyzer{Config: cfg}
