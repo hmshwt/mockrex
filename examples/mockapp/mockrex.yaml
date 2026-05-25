@@ -1,4 +1,17 @@
 # mockrex.yaml - configuration for UniversalMocker generator
+
+packages:
+  - ./ports/...
+
+output_template: "{{.PkgDir}}/mocks/gen_mocks.go"
+builders_output: "test/builders/gen_builders.go"
+fixtures_file: "test/fixtures.yaml"
+
 fixture_builder_map:
   user: "*github.com/hmshwt/mockrex/examples/mockapp/entity.User"
   order: "*github.com/hmshwt/mockrex/examples/mockapp/entity.Order"
+
+exclude_interfaces: []
+
+force_typed: false
+insert_go_generate: true

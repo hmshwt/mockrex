@@ -2,6 +2,7 @@ package mockrex
 
 import (
 	"flag"
+	"fmt"
 	"os"
 
 	"gopkg.in/yaml.v3"
@@ -9,11 +10,20 @@ import (
 
 // Config holds the configuration for the mockrex generator.
 type Config struct {
-	Packages          []string
-	DryRun            bool
-	BuildersOut       string
-	ForceTyped        bool
-	FixtureBuilderMap map[string]string `yaml:"fixture_builder_map"`
+	Packages           []string          `yaml:"packages"`
+	OutputTemplate      string            `yaml:"output_template"`
+	BuildersOut         string            `yaml:"builders_output"`
+	FixturesFile        string            `yaml:"fixtures_file"`
+	FixtureBuilderMap  map[string]string `yaml:"fixture_builder_map"`
+	ExcludeInterfaces   []string          `yaml:"exclude_interfaces"`
+	ForceTyped          bool              `yaml:"force_typed"`
+	InsertGoGenerate    bool              `yaml:"insert_go_generate"`
+	CheckFixtures       bool              `yaml:"check_fixtures"`
+	CheckFixturesStrict bool              `yaml:"check_fixtures_strict"`
+
+	// CLI flags (not stored in YAML)
+	DryRun              bool
+	WriteFiles          bool
 }
 
 // LoadConfig parses mockrex.yaml if it exists.
@@ -41,14 +51,38 @@ func ParseFlags(args []string) (*Config, error) {
 		return nil, err
 	}
 
+	// Set defaults for fields that might not be in config file
+	if cfg.OutputTemplate == "" {
+		cfg.OutputTemplate = "{{.PkgDir}}/mocks/gen_mocks.go"
+	}
+	if cfg.BuildersOut == "" {
+		cfg.BuildersOut = "test/builders/gen_builders.go"
+	}
+	if cfg.FixturesFile == "" {
+		cfg.FixturesFile = "test/fixtures.yaml"
+	}
+	if cfg.Packages == nil {
+		cfg.Packages = []string{"./internal/..."}
+	}
+
 	fs := flag.NewFlagSet("mockrex", flag.ContinueOnError)
 	fs.Var(&stringSliceValue{&cfg.Packages}, "packages", "Package patterns to load (e.g., ./internal/...)")
 	fs.BoolVar(&cfg.DryRun, "dry-run", false, "Print found interfaces and structs without generating code")
-	fs.StringVar(&cfg.BuildersOut, "builders-out", "test/builders/gen_builders.go", "Path to output generated builders")
 	fs.BoolVar(&cfg.ForceTyped, "typed", false, "Force generation of typed mocks even for exported-only interfaces")
+	fs.BoolVar(&cfg.InsertGoGenerate, "insert-go-generate", false, "Insert //go:generate comments into source files")
+	fs.BoolVar(&cfg.CheckFixtures, "check-fixtures", false, "Check for fixture drift without generating code")
+	fs.BoolVar(&cfg.CheckFixturesStrict, "check-fixtures-strict", false, "Fail on unused fixtures (requires --check-fixtures)")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, err
+	}
+
+	// CLI flags override config file
+	if fs.NArg() > 0 {
+		// Additional package patterns can be passed as positional args
+		for _, arg := range fs.Args() {
+			cfg.Packages = append(cfg.Packages, arg)
+		}
 	}
 
 	return cfg, nil
@@ -66,7 +100,7 @@ func (s *stringSliceValue) Set(value string) error {
 
 func (s *stringSliceValue) String() string {
 	if s.target == nil {
-		return ""
+		return "[]"
 	}
-	return ""
+	return fmt.Sprintf("[%v]", *s.target)
 }
