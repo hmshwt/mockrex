@@ -70,7 +70,9 @@ func TestLoadScenarios_Validation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tmpfile, _ := os.CreateTemp("", "bad-*.yaml")
 			defer os.Remove(tmpfile.Name())
-			os.WriteFile(tmpfile.Name(), []byte(tt.content), 0644)
+			if err := os.WriteFile(tmpfile.Name(), []byte(tt.content), 0644); err != nil {
+				t.Fatalf("failed to write test file: %v", err)
+			}
 
 			_, err := LoadScenarios(tmpfile.Name())
 			if err == nil {

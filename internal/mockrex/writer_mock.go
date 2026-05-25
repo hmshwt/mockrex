@@ -70,7 +70,7 @@ func generateMockContent(interfaces []InterfaceInfo, allPkgs []*packages.Package
 
 			// Process params
 			for _, param := range method.Params {
-				templateMethod.Params = append(templateMethod.Params, TemplateParamInfo{
+				templateMethod.Params = append(templateMethod.Params, TemplateParamInfo{ //nolint:gosimple
 					Name:       param.Name,
 					TypeExpr:   param.TypeExpr,
 					IsVariadic: param.IsVariadic,

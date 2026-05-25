@@ -113,7 +113,12 @@ func generateApplyFixturesContent(interfaces []InterfaceInfo, allPkgs []*package
 
 	// Render template using common renderer (raw output)
 	templateContent, err := mt.RenderTemplateRaw("apply_fixtures", applyFixturesTemplate, data, template.FuncMap{
-		"title": strings.Title,
+		"title": func(s string) string { //nolint:staticcheck
+			if s == "" {
+				return ""
+			}
+			return strings.ToUpper(s[:1]) + s[1:]
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to render template: %w", err)

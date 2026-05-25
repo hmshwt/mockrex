@@ -33,11 +33,3 @@ func loadMockappPackages(t *testing.T) []*packages.Package {
 
 	return testFixture.mockappPkgs
 }
-
-// resetFixture allows explicit cache reset
-// Useful for benchmarks that want to measure cold-start performance
-func resetFixture() {
-	testFixture.once = sync.Once{}
-	testFixture.mockappPkgs = nil
-	testFixture.mockappErr = nil
-}

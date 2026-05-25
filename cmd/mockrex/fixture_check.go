@@ -229,12 +229,12 @@ func extractFixtureReferencesFromScenario(filePath string) ([]string, error) {
 
 	// Common fixture categories to filter out false positives
 	fixtureCategories := map[string]bool{
-		"user":    true,
-		"order":   true,
-		"product": true,
-		"item":    true,
+		"user":     true,
+		"order":    true,
+		"product":  true,
+		"item":     true,
 		"customer": true,
-		"account": true,
+		"account":  true,
 		// Add more as needed
 	}
 

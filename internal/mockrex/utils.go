@@ -51,11 +51,7 @@ func ImportType(pkgPath, typeName string) string {
 
 	// Get the last component as the package name
 	pkgName := parts[len(parts)-1]
-
-	// Handle special cases where the package name might be different
-	if strings.HasSuffix(pkgName, "-test") {
-		pkgName = strings.TrimSuffix(pkgName, "-test")
-	}
+	pkgName = strings.TrimSuffix(pkgName, "-test")
 
 	return pkgName + "." + typeName
 }

@@ -11,11 +11,11 @@ import (
 
 // Config holds the configuration for the mockrex generator.
 type Config struct {
-	Packages           []string          `yaml:"packages"`
+	Packages            []string          `yaml:"packages"`
 	OutputTemplate      string            `yaml:"output_template"`
 	BuildersOut         string            `yaml:"builders_output"`
 	FixturesFile        string            `yaml:"fixtures_file"`
-	FixtureBuilderMap  map[string]string `yaml:"fixture_builder_map"`
+	FixtureBuilderMap   map[string]string `yaml:"fixture_builder_map"`
 	ExcludeInterfaces   []string          `yaml:"exclude_interfaces"`
 	ForceTyped          bool              `yaml:"force_typed"`
 	InsertGoGenerate    bool              `yaml:"insert_go_generate"`
@@ -23,8 +23,8 @@ type Config struct {
 	CheckFixturesStrict bool              `yaml:"check_fixtures_strict"`
 
 	// CLI flags (not stored in YAML)
-	DryRun              bool
-	WriteFiles          bool
+	DryRun     bool
+	WriteFiles bool
 }
 
 // FindAndLoadConfig searches for mockrex.yaml in parent directories and loads it.
@@ -103,9 +103,7 @@ func ParseFlags(args []string) (*Config, error) {
 	// CLI flags override config file
 	if fs.NArg() > 0 {
 		// Additional package patterns can be passed as positional args
-		for _, arg := range fs.Args() {
-			cfg.Packages = append(cfg.Packages, arg)
-		}
+		cfg.Packages = append(cfg.Packages, fs.Args()...)
 	}
 
 	return cfg, nil

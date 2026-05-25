@@ -2,10 +2,6 @@ package mockrex
 
 import (
 	"go/types"
-
-	"golang.org/x/tools/go/packages"
-
-	"github.com/hmshwt/mockrex/internal/mockrex/utils"
 )
 
 // collectStructsFromType recursively collects struct types from a given type.
@@ -67,49 +63,4 @@ func hasUnexportedTypesInType(typ types.Type) bool {
 		}
 	}
 	return false
-}
-
-// extractStructFieldInfo extracts field information from a struct and converts to StructInfo.
-func extractStructFieldInfo(named *types.Named, pkgs []*packages.Package) StructInfo {
-	obj := named.Obj()
-	pkg := obj.Pkg()
-	s, ok := named.Underlying().(*types.Struct)
-	if !ok {
-		return StructInfo{}
-	}
-
-	// Find the package directory
-	var pkgDir string
-	for _, p := range pkgs {
-		if pkg != nil && p.PkgPath == pkg.Path() {
-			pkgDir = p.Dir
-			break
-		}
-	}
-
-	structInfo := StructInfo{
-		PackagePath: pkg.Path(),
-		PackageName: pkg.Name(),
-		PackageDir:  pkgDir,
-		Name:        obj.Name(),
-	}
-
-	// Extract fields
-	for i := 0; i < s.NumFields(); i++ {
-		field := s.Field(i)
-		if !field.Exported() {
-			continue
-		}
-
-		typeExpr := types.TypeString(field.Type(), nil)
-		yamlKey := utils.ToSnakeCase(field.Name())
-
-		structInfo.Fields = append(structInfo.Fields, FieldInfo{
-			Name:     field.Name(),
-			TypeExpr: typeExpr,
-			YAMLKey:  yamlKey,
-		})
-	}
-
-	return structInfo
 }
