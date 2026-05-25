@@ -1,8 +1,29 @@
-- name: "Happy path — place order"
+# Scenario tests for PlaceOrderUseCase
+# Demonstrates Phase 5 (YAML Scenario Runner) and Phase 7 (Call Recording & Assertion)
+
+- name: "Happy path — place order successfully"
   input:
     order_id: "order-123"
     amount: 100
   expect_output_fields:
     ID: "order-123"
     Amount: 100
+    Status: "pending"
+    Completed: false
+
+- name: "Partial match — only check ID and Status"
+  input:
+    order_id: "order-456"
+    amount: 200
+  expect_output_fields:
+    ID: "order-456"
+    Status: "pending"
+
+- name: "Zero amount order"
+  input:
+    order_id: "order-000"
+    amount: 0
+  expect_output_fields:
+    ID: "order-000"
+    Amount: 0
     Status: "pending"
