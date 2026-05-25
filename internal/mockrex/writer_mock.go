@@ -29,7 +29,7 @@ func WriteMocks(interfaces []InterfaceInfo, allPkgs []*packages.Package, forceTy
 
 		if outputPath != "" {
 			// Write to file if path is specified
-			outputFilePath := filepath.Join(pkgDir, "gen_mocks.go")
+			outputFilePath := filepath.Join(pkgDir, outputPath)
 			if err := os.WriteFile(outputFilePath, content, 0644); err != nil {
 				return nil, fmt.Errorf("failed to write output file: %w", err)
 			}

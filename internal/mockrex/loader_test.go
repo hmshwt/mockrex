@@ -17,14 +17,14 @@ func TestLoadPackages_FindsInterfaces(t *testing.T) {
 	// Find the ports package
 	var portsPkg *packages.Package
 	for _, pkg := range pkgs {
-		if pkg.Name == "ports" {
+		if pkg.Name == "typed" {
 			portsPkg = pkg
 			break
 		}
 	}
 
 	if portsPkg == nil {
-		t.Fatal("Expected to find ports package")
+		t.Fatal("Expected to find typed package")
 	}
 }
 

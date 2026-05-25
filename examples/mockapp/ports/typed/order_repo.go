@@ -1,4 +1,4 @@
-package ports
+package typed
 
 
 //go:generate mockrex

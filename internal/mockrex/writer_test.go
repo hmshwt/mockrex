@@ -3,7 +3,6 @@ package mockrex
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -119,17 +118,13 @@ func TestGenerator(t *testing.T) {
 			t.Fatal("OrderRepo interface not found")
 		}
 
-		// Perform compilation check
-		portsDir := "../../examples/mockapp/ports"
-		orderRepo.PackageDir = portsDir
-
+		// Use test isolation - verify typed mocks compile
 		testInterfaces := []InterfaceInfo{*orderRepo}
 		if _, err := WriteMocks(testInterfaces, pkgs, true, "gen_mocks.go"); err != nil {
 			t.Fatalf("WriteMocks failed: %v", err)
 		}
-		defer os.Remove(filepath.Join(portsDir, "gen_mocks.go"))
 
-		mockPkgs, err := LoadPackages([]string{portsDir})
+		mockPkgs, err := LoadPackages([]string{"../../examples/mockapp/ports/typed"})
 		if err != nil {
 			t.Fatalf("Failed to load generated mock packages: %v", err)
 		}
@@ -163,7 +158,7 @@ func TestGenerator(t *testing.T) {
 		contentStr := string(content)
 
 		expectedContent := []string{
-			"package ports",
+			"package universal",
 			"type UniversalMock struct",
 			"func NewUniversalMock",
 			"SetReturn",

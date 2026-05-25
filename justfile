@@ -41,13 +41,13 @@ lint:
 
 # Run mockrex on example app (no dry-run)
 generate-example:
-	@just build
-	@cd examples/mockapp && ../../build/mockrex -packages ./...
+    @just build
+    @cd examples/mockapp && ../../build/mockrex -packages ./...
 
 # Generate builders for example app
 generate-builders:
-	@just build
-	@cd examples/mockapp && ../../build/mockrex -packages ./...
+    @just build
+    @cd examples/mockapp && ../../build/mockrex -packages ./...
 
 # Test generated builders
 test-builders:
@@ -71,3 +71,23 @@ test-fixtures:
 # Test all example app tests
 test-example:
     @cd examples/mockapp && go test ./...
+
+# Integration tests with isolated test environment
+test-integration:
+    @echo "Setting up isolated test environment..."
+    @rm -rf temp/mockapp-test
+    @mkdir -p temp/mockapp-test
+    @cp -r examples/mockapp/* temp/mockapp-test/
+    @cd temp/mockapp-test && ../../build/mockrex
+    @echo "Running tests in isolated environment..."
+    @cd temp/mockapp-test && go test ./... -v
+    @echo "✅ Integration tests complete - temp directory preserved at temp/mockapp-test for inspection"
+
+# Clean up integration test environment for fresh run
+test-integration-clean:
+    @echo "Cleaning up for fresh test run..."
+    @rm -rf temp/mockapp-test
+    @just test-integration
+
+# CI uses clean runs (no leftover state)
+test-ci: test-integration-clean

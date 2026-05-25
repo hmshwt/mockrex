@@ -1,7 +1,8 @@
 # mockrex.yaml - configuration for UniversalMocker generator
 
 packages:
-  - ./ports/...
+  - ./ports/typed/...
+  - ./ports/universal/...
 
 output_template: "{{.PkgDir}}/mocks/gen_mocks.go"
 builders_output: "test/builders/gen_builders.go"
