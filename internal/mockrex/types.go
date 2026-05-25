@@ -43,9 +43,9 @@ type StructInfo struct {
 
 // FieldInfo holds information about a struct field.
 type FieldInfo struct {
-	Name     string  // e.g. "ID", "Name"
-	TypeExpr string  // e.g. "string", "bool", "int"
-	YAMLKey  string  // snake_case version, e.g. "id", "name"
+	Name     string // e.g. "ID", "Name"
+	TypeExpr string // e.g. "string", "bool", "int"
+	YAMLKey  string // snake_case version, e.g. "id", "name"
 }
 
 // Analyzer holds the configuration for the analysis pass.

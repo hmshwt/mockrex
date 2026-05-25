@@ -61,7 +61,7 @@ func assertFullEqual(t *testing.T, expected map[string]interface{}, actual inter
 	// However, it's better to use cmp.Diff if we can.
 	// We'll use a trick: convert expected map back to a struct of same type as actual if possible,
 	// or just compare as maps.
-	
+
 	// For simplicity, let's use a common format for both.
 	actualMap := structToMap(actual)
 

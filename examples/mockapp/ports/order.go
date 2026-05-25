@@ -16,4 +16,3 @@ type OrderRepo interface {
 	GetOrder(ctx context.Context, id orderID) (*entity.Order, error)
 	CreateOrder(ctx context.Context, o *entity.Order) (orderID, error)
 }
-

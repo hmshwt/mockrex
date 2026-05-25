@@ -36,10 +36,10 @@ func TestAssert_PartialFields(t *testing.T) {
 	actual.Items = []string{"a", "b"}
 
 	expected := map[string]interface{}{
-		"Name":            "Alice",
-		"Profile.Age":     30,
-		"Items[0]":        "a",
-		"Items[1]":        "b",
+		"Name":        "Alice",
+		"Profile.Age": 30,
+		"Items[0]":    "a",
+		"Items[1]":    "b",
 	}
 
 	sc := Scenario{Name: "Partial Fields", ExpectOutputFields: expected}
@@ -48,14 +48,14 @@ func TestAssert_PartialFields(t *testing.T) {
 
 func TestAssert_ErrorExpectation(t *testing.T) {
 	err := fmt.Errorf("something went wrong: not found")
-	
+
 	sc := Scenario{
 		Name: "Error Check",
 		ExpectError: &ErrorExpectation{
 			MessageContains: "not found",
 		},
 	}
-	
+
 	Assert(t, sc, nil, err)
 }
 

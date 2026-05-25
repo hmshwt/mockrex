@@ -129,7 +129,6 @@ func TestGenerator(t *testing.T) {
 		}
 		defer os.Remove(filepath.Join(portsDir, "gen_mocks.go"))
 
-
 		mockPkgs, err := LoadPackages([]string{portsDir})
 		if err != nil {
 			t.Fatalf("Failed to load generated mock packages: %v", err)
@@ -159,7 +158,7 @@ func TestGenerator(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WriteMocks failed: %v", err)
 		}
-		
+
 		content := contentMap[userRepo.PackageDir]
 		contentStr := string(content)
 

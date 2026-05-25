@@ -240,9 +240,9 @@ func TestLoadFixtures_ComplexExample(t *testing.T) {
 
 	// Test resolving various fixtures
 	testCases := []struct {
-		name     string
-		ref      string
-		verify   func(*testing.T, interface{})
+		name   string
+		ref    string
+		verify func(*testing.T, interface{})
 	}{
 		{
 			name: "validUserA",
