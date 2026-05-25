@@ -45,6 +45,7 @@ test-setup directory:
     @echo "Setting up temp/{{directory}} from example app..."
     @just _setup-base {{directory}}
     @cd temp/{{directory}}/test/builders && mv builders_test.go.disabled builders_test.go && mv fixtures_test.go.disabled fixtures_test.go
+    @cd temp/{{directory}}/ports/typed && mv order_test.go.disabled order_test.go
     @cd temp/{{directory}} && ../../build/mockrex
     @echo "✅ Setup complete - temp/{{directory}} ready"
 
@@ -54,6 +55,35 @@ test-setup-integration:
 
 # Clean the entire temp/ workspace and set up integration environment
 test-setup-clean: clean test-setup-integration
+
+# Test generated builders
+test-builders:
+    @go test ./examples/mockapp/test/builders/...
+
+# Test fixtures (Phase 3)
+test-fixtures:
+    @cd examples/mockapp && go test ./test/builders/... -run TestLoadFixtures
+
+# Test scenario runner integration on example app
+test-runner-example:
+    @go test ./examples/mockapp/usecases/...
+
+# Test scenario runner in an isolated temporary directory
+test-isolated:
+    @rm -rf temp/mockapp
+    @mkdir -p temp
+    @cp -r examples/mockapp temp/mockapp
+    @cd temp/mockapp && go test ./...
+
+# Test all example app tests
+test-example:
+    @cd examples/mockapp && go test ./...
+
+# Clean up integration test environment for fresh run
+test-integration-clean:
+    @echo "Cleaning up for fresh test run..."
+    @rm -rf temp/mockapp-test
+    @just test-integration
 
 # === TEST EXECUTION COMMANDS ===
 
@@ -76,8 +106,5 @@ test-coverage:
     @go tool cover -html=coverage.out -o coverage.html
     @echo "Coverage report generated: coverage.html"
 
-# Run full test suite in a clean environment
-test-ci: test-setup-clean
-    @just test
-    @just clean
-    @echo "✅ CI tests complete - environment cleaned up"
+# CI uses clean runs (no leftover state)
+test-ci: test-integration-clean
