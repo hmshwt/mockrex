@@ -10,9 +10,9 @@ func TestImportType(t *testing.T) {
 		typeName string
 		expected string
 	}{
-		{"github.com/hmshwt/mockrex/examples/mockapp/entity", "User", "entity.User"},
-		{"github.com/hmshwt/mockrex/examples/mockapp/ports/typed", "OrderRepo", "typed.OrderRepo"},
-		{"github.com/hmshwt/mockrex/examples/mockapp/ports/typed-test", "OrderRepo", "typed.OrderRepo"},
+		{"mockapp/entity", "User", "entity.User"},
+		{"mockapp/ports/typed", "OrderRepo", "typed.OrderRepo"},
+		{"mockapp/ports/typed-test", "OrderRepo", "typed.OrderRepo"},
 	}
 
 	for _, tt := range tests {

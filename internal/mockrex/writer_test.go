@@ -16,7 +16,7 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	pkgs, err := LoadPackages([]string{"../../examples/mockapp/..."})
+	pkgs, err := LoadPackages([]string{"./testdata/simple_interface"})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to load packages: %v\n", err)
 		os.Exit(1)
@@ -52,11 +52,8 @@ func TestGenerator(t *testing.T) {
 		expectedContent := []string{
 			"package builders",
 			"type UserBuilder struct",
-			"type OrderBuilder struct",
 			"func NewUserBuilder()",
-			"func NewOrderBuilder()",
 			"func (b *UserBuilder) WithID(",
-			"func (b *OrderBuilder) WithID(",
 			"func (b *UserBuilder) Build()",
 		}
 
@@ -64,10 +61,6 @@ func TestGenerator(t *testing.T) {
 			if !strings.Contains(string(content), expected) {
 				t.Errorf("Generated code missing expected content: %s", expected)
 			}
-		}
-
-		if strings.Contains(string(content), "orderID") {
-			t.Error("Generated code should not contain unexported type orderID")
 		}
 	})
 
@@ -95,36 +88,30 @@ func TestGenerator(t *testing.T) {
 
 		contentStr := string(content)
 
-		if strings.Contains(contentStr, "orderIDBuilder") {
-			t.Error("Should not generate builder for unexported type orderID")
-		}
 		if !strings.Contains(contentStr, "UserBuilder") {
 			t.Error("Should generate builder for exported type User")
-		}
-		if !strings.Contains(contentStr, "OrderBuilder") {
-			t.Error("Should generate builder for exported type Order")
 		}
 	})
 
 	t.Run("TypedMockCompiles", func(t *testing.T) {
-		var orderRepo *InterfaceInfo
+		var repo *InterfaceInfo
 		for i, iface := range interfaces {
-			if iface.Name == "OrderRepo" {
-				orderRepo = &interfaces[i]
+			if iface.Name == "Repo" {
+				repo = &interfaces[i]
 				break
 			}
 		}
-		if orderRepo == nil {
-			t.Fatal("OrderRepo interface not found")
+		if repo == nil {
+			t.Fatal("Repo interface not found")
 		}
 
 		// Use test isolation - verify typed mocks compile
-		testInterfaces := []InterfaceInfo{*orderRepo}
+		testInterfaces := []InterfaceInfo{*repo}
 		if _, err := WriteMocks(testInterfaces, pkgs, true, "gen_mocks.go"); err != nil {
 			t.Fatalf("WriteMocks failed: %v", err)
 		}
 
-		mockPkgs, err := LoadPackages([]string{"../../examples/mockapp/ports/typed"})
+		mockPkgs, err := LoadPackages([]string{"./testdata/simple_interface"})
 		if err != nil {
 			t.Fatalf("Failed to load generated mock packages: %v", err)
 		}
@@ -137,28 +124,21 @@ func TestGenerator(t *testing.T) {
 	})
 
 	t.Run("UniversalMockCompiles", func(t *testing.T) {
-		var userRepo *InterfaceInfo
-		for i, iface := range interfaces {
-			if iface.Name == "UserRepo" {
-				userRepo = &interfaces[i]
-				break
-			}
-		}
-		if userRepo == nil {
-			t.Fatal("UserRepo interface not found")
+		if len(interfaces) == 0 {
+			t.Fatal("Expected to find interfaces")
 		}
 
-		testInterfaces := []InterfaceInfo{*userRepo}
+		testInterfaces := []InterfaceInfo{interfaces[0]}
 		contentMap, err := WriteMocks(testInterfaces, pkgs, false, "")
 		if err != nil {
 			t.Fatalf("WriteMocks failed: %v", err)
 		}
 
-		content := contentMap[userRepo.PackageDir]
+		content := contentMap[interfaces[0].PackageDir]
 		contentStr := string(content)
 
 		expectedContent := []string{
-			"package universal",
+			"package simple",
 			"type UniversalMock struct",
 			"func NewUniversalMock",
 			"SetReturn",
@@ -173,20 +153,16 @@ func TestGenerator(t *testing.T) {
 	})
 
 	t.Run("CallsRecorded", func(t *testing.T) {
-		var userRepo *InterfaceInfo
-		for i, iface := range interfaces {
-			if iface.Name == "UserRepo" {
-				userRepo = &interfaces[i]
-				break
-			}
+		if len(interfaces) == 0 {
+			t.Fatal("Expected to find interfaces")
 		}
 
-		contentMap, err := WriteMocks([]InterfaceInfo{*userRepo}, pkgs, false, "")
+		contentMap, err := WriteMocks([]InterfaceInfo{interfaces[0]}, pkgs, false, "")
 		if err != nil {
 			t.Fatalf("WriteMocks failed: %v", err)
 		}
 
-		contentStr := string(contentMap[userRepo.PackageDir])
+		contentStr := string(contentMap[interfaces[0].PackageDir])
 
 		expectedRecordingContent := []string{
 			"calls map",

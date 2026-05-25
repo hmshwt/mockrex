@@ -5,7 +5,7 @@ package typed
 import (
 	"context"
 
-	"github.com/hmshwt/mockrex/examples/mockapp/entity"
+	"mockapp/entity"
 )
 
 // orderID is an unexported type that forces typed mock mode.

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hmshwt/mockrex/examples/mockapp/entity"
+	"mockapp/entity"
 )
 
 func TestLoadFixtures_PopulatesRegistry(t *testing.T) {

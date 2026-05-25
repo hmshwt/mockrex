@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hmshwt/mockrex/examples/mockapp/entity"
-	"github.com/hmshwt/mockrex/examples/mockapp/test/builders"
-	"github.com/hmshwt/mockrex/internal/testrunner"
+	"mockapp/entity"
+	"mockapp/test/builders"
+	"mockapp/testrunner"
 )
 
 func TestPlaceOrder_Scenarios(t *testing.T) {

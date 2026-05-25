@@ -3,7 +3,7 @@ package universal
 import (
 	"context"
 
-	"github.com/hmshwt/mockrex/examples/mockapp/entity"
+	"mockapp/entity"
 )
 
 // UserRepo defines the interface for user repository operations.

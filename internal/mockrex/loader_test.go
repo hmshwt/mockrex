@@ -14,17 +14,17 @@ func TestLoadPackages_FindsInterfaces(t *testing.T) {
 		t.Fatal("Expected to find at least one package")
 	}
 
-	// Find the ports package
-	var portsPkg *packages.Package
+	// Find the simple_interface package
+	var simplePkg *packages.Package
 	for _, pkg := range pkgs {
-		if pkg.Name == "typed" {
-			portsPkg = pkg
+		if pkg.Name == "simple" {
+			simplePkg = pkg
 			break
 		}
 	}
 
-	if portsPkg == nil {
-		t.Fatal("Expected to find typed package")
+	if simplePkg == nil {
+		t.Fatal("Expected to find simple package")
 	}
 }
 

@@ -3,7 +3,7 @@ package typed
 import (
 	"context"
 	"fmt"
-	"github.com/hmshwt/mockrex/examples/mockapp/entity"
+	"mockapp/entity"
 )
 
 type PlaceOrderUseCase struct {

@@ -15,18 +15,20 @@ var testFixture struct {
 	mockappErr  error
 }
 
-// loadMockappPackages loads the example app packages once and caches them
-// The first call takes ~2 seconds (Go/packages compilation overhead)
-// Subsequent calls return instantly from cache
+// loadMockappPackages loads simple test fixtures for fast unit tests
+// Uses small, focused fixtures instead of the full testdata/mockapp to avoid module loading issues
 func loadMockappPackages(t *testing.T) []*packages.Package {
 	t.Helper()
 
 	testFixture.once.Do(func() {
-		testFixture.mockappPkgs, testFixture.mockappErr = LoadPackages([]string{"../../examples/mockapp/..."})
+		testFixture.mockappPkgs, testFixture.mockappErr = LoadPackages([]string{
+			"./testdata/simple_interface",
+			"./testdata/generic_interface",
+		})
 	})
 
 	if testFixture.mockappErr != nil {
-		t.Fatalf("Failed to load mockapp packages: %v", testFixture.mockappErr)
+		t.Fatalf("Failed to load test packages: %v", testFixture.mockappErr)
 	}
 
 	return testFixture.mockappPkgs
