@@ -2,6 +2,7 @@ package mockrex
 
 import (
 	"go/types"
+	"sort"
 
 	"golang.org/x/tools/go/packages"
 
@@ -127,7 +128,15 @@ func (a *Analyzer) Analyze(pkgs []*packages.Package) ([]InterfaceInfo, []StructI
 	}
 
 	// Pass 2: Extract field info for collected structs
-	for _, named := range structTypes {
+	// Sort keys to ensure deterministic ordering
+	structKeys := make([]string, 0, len(structTypes))
+	for key := range structTypes {
+		structKeys = append(structKeys, key)
+	}
+	sort.Strings(structKeys)
+
+	for _, key := range structKeys {
+		named := structTypes[key]
 		obj := named.Obj()
 		pkg := obj.Pkg()
 		s, ok := named.Underlying().(*types.Struct)
