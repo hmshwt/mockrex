@@ -28,6 +28,7 @@ vendor/
 .DS_Store
 Thumbs.db
 
-# Go code-generated files
+# Go code-generated files (except testdata golden files)
 *gen_*
+!testdata/**/gen_*
 temp/
