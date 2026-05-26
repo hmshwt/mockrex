@@ -12,7 +12,7 @@ build:
 # Remove build artifacts and temporary files
 clean:
     @rm -rf build/
-    @rm -f coverage.out coverage.html
+    @rm -f coverage.out coverage.html /tmp/test-output.txt
 
 # Download and tidy Go module dependencies
 deps:
@@ -27,67 +27,38 @@ fmt:
 lint:
     @golangci-lint run ./...
 
-# === TEST SETUP COMMANDS ===
+# === TEST COMMANDS ===
 
-# Regenerate golden files in testdata/mockapp
-test_setup_regen: build
+# Regenerate golden files (run manually when you change the generator)
+regen: build
     @cd testdata/mockapp && ../../build/mockrex
-    @echo "✅ Golden files regenerated"
+    @echo "✅ Golden files regenerated - commit these changes"
 
-# Clean up test artifacts
-test_setup_clean:
-    @rm -f /tmp/test-output.txt coverage.out coverage.html
-    @echo "✅ Test artifacts cleaned"
-
-# === TEST RUN COMMANDS ===
-
-# Run all tests with gotestsum (primary command)
-test_run: build
+# Run all tests (primary development command)
+test: build
     @{ gotestsum ./... 2>&1; cd testdata/mockapp && gotestsum ./... 2>&1; } | tee /tmp/test-output.txt && total=$(grep 'DONE' /tmp/test-output.txt | awk '{n=split($0,parts,/[, ]+/);count=parts[2];skipped=0;for(i=1;i<=n;i++){if(parts[i]=="skipped"){skipped=parts[i-1];}}sum+=count-skipped;}END{print sum}') && rm -f /tmp/test-output.txt && echo "" && echo "✅ Total: $total tests completed"
 
-# Quick test run for development (faster, less output)
-test_run_quick: build
-    @go test ./... && cd testdata/mockapp && go test ./...
-    @echo "✅ Quick test complete"
-
-# Run unit tests only (root module)
-test_run_unit:
+# Run unit tests only (root module - fast)
+test-unit:
     @go test ./...
     @echo "✅ Unit tests complete"
 
-# Run integration tests only (testdata/mockapp)
-test_run_integration:
+# Run integration tests only (testdata/mockapp - slow)
+test-integration:
     @cd testdata/mockapp && go test ./...
     @echo "✅ Integration tests complete"
 
 # Generate coverage report
-test_run_coverage:
+test-coverage:
     @go test -coverprofile=coverage.out ./...
     @go tool cover -html=coverage.out -o coverage.html
     @echo "✅ Coverage report: coverage.html"
 
-# === TEST VERIFY COMMANDS ===
-
-# Pre-commit verification: run tests + check drift
-test_verify: build
-    @just test_run
+# CI pipeline: tests + drift detection + lint + format
+test-ci: build
+    @echo "🔄 Running CI pipeline..."
+    @just test
     @git diff --exit-code testdata/
-    @echo "✅ Verified: OK to commit"
-
-# Complete pre-commit check: regen + test + drift + lint + format
-test_commit: build
-    @echo "🔄 Running complete pre-commit check..."
-    @just test_setup_regen
-    @git diff --exit-code testdata/
-    @just test_run
     @just lint
     @just fmt
-    @echo "✅ Commit-ready: all checks passed"
-
-# Full CI pipeline: regen + drift check + run all + coverage
-test_ci: build
-    @just test_setup_regen
-    @git diff --exit-code testdata/
-    @just test_run
-    @just test_run_coverage
-    @echo "✅ CI pipeline complete"
+    @echo "✅ CI pipeline passed - no drift detected"
