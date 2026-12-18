@@ -1,0 +1,15 @@
+# Fixtures with missing struct fields
+user:
+  incompleteUser:
+    id: "user-123"
+    name: "Bob"
+    # Missing: email
+    role: "admin"
+    active: true
+
+product:
+  incompleteProduct:
+    id: "prod-789"
+    name: "Phone"
+    # Missing: description, in_stock
+    price: 49999

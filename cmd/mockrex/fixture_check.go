@@ -12,90 +12,178 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// checkFixtures performs fixture drift detection
+// checkFixtures performs comprehensive fixture drift detection
 func checkFixtures(cfg *mockrex.Config) error {
-	fmt.Println("Checking for fixture drift...")
-
-	// Load defined fixtures from fixtures.yaml
-	definedFixtures, err := loadDefinedFixtures(cfg.FixturesFile)
+	// Load packages to get struct definitions
+	pkgs, err := mockrex.LoadPackages(cfg.Packages)
 	if err != nil {
-		return fmt.Errorf("failed to load fixtures from %s: %w", cfg.FixturesFile, err)
-	}
-
-	// Find fixture references in test files and scenario files
-	referencedFixtures, err := findFixtureReferences(cfg.Packages)
-	if err != nil {
-		return fmt.Errorf("failed to find fixture references: %w", err)
-	}
-
-	// Compare to find MISSING and UNUSED fixtures
-	missing := findMissingFixtures(definedFixtures, referencedFixtures)
-	unused := findUnusedFixtures(definedFixtures, referencedFixtures)
-
-	// Report results
-	hasIssues := false
-
-	if len(missing) > 0 {
-		hasIssues = true
-		fmt.Println("❌ MISSING fixtures (referenced but not defined):")
-		for _, ref := range missing {
-			fmt.Printf("   - %s\n", ref)
-		}
-		fmt.Println()
-	}
-
-	if len(unused) > 0 {
-		hasIssues = true
-		fmt.Println("⚠️  UNUSED fixtures (defined but never referenced):")
-		for _, def := range unused {
-			fmt.Printf("   - %s\n", def)
-		}
-		fmt.Println()
-	}
-
-	if !hasIssues {
-		fmt.Println("✅ No fixture drift detected - all fixtures are properly defined and used")
+		fmt.Printf("ERROR:Failed to load packages: %v\n", err)
+		fmt.Println("1 Error(s)")
 		return nil
 	}
 
-	// In strict mode, fail on unused fixtures
-	if cfg.CheckFixturesStrict && len(unused) > 0 {
-		return fmt.Errorf("fixture drift detected: %d unused fixture(s) in strict mode", len(unused))
-	}
-
-	// In non-strict mode, fail only on missing fixtures
-	if len(missing) > 0 {
-		return fmt.Errorf("fixture drift detected: %d missing fixture(s)", len(missing))
-	}
-
-	return nil
-}
-
-// loadDefinedFixtures parses fixtures.yaml and returns a map of defined fixtures
-func loadDefinedFixtures(fixturesPath string) (map[string]string, error) {
-	defined := make(map[string]string)
-
-	// Read fixtures file
-	content, err := os.ReadFile(fixturesPath)
+	// Analyze packages to get struct information
+	_, structs, err := mockrex.AnalyzePackages(pkgs)
 	if err != nil {
-		return nil, err
+		fmt.Printf("ERROR:Failed to analyze packages: %v\n", err)
+		fmt.Println("1 Error(s)")
+		return nil
 	}
 
-	// Parse YAML
-	var fixtures map[string]map[string]interface{}
-	if err := yaml.Unmarshal(content, &fixtures); err != nil {
-		return nil, fmt.Errorf("invalid YAML in fixtures file: %w", err)
-	}
-
-	// Extract all defined fixtures in format "category.fixtureName"
-	for category, fixtures := range fixtures {
-		for fixtureName := range fixtures {
-			key := fmt.Sprintf("%s.%s", category, fixtureName)
-			defined[key] = category
+	// Resolve fixtures file path relative to config file directory
+	fixturesPath := cfg.FixturesFile
+	if cfg.ConfigPath != "" {
+		configDir := filepath.Dir(cfg.ConfigPath)
+		if !filepath.IsAbs(cfg.FixturesFile) {
+			fixturesPath = filepath.Join(configDir, cfg.FixturesFile)
 		}
 	}
 
-	return defined, nil
+	// Load fixtures from YAML file
+	fixtures, err := loadFixturesFromFile(fixturesPath)
+	if err != nil {
+		fmt.Printf("ERROR:Failed to load fixtures from %s: %v\n", fixturesPath, err)
+		fmt.Println("1 Error(s)")
+		return nil
+	}
+
+	// Find fixture references in code
+	referencedFixtures, err := findFixtureReferences(cfg.Packages)
+	if err != nil {
+		fmt.Printf("ERROR:Failed to find fixture references: %v\n", err)
+		fmt.Println("1 Error(s)")
+		return nil
+	}
+
+	var allErrors []string
+
+	// Check 1: Struct vs YAML field alignment
+	structErrors := checkStructFixtureDrift(structs, fixtures)
+	allErrors = append(allErrors, structErrors...)
+
+	// Check 2: Missing fixtures (referenced but not defined)
+	missingFixtures := findMissingFixtures(fixtures, referencedFixtures)
+	for _, ref := range missingFixtures {
+		// Format: Missing fixture: 'category.fixturename' [pkg.StructName]
+		parts := strings.Split(ref, ".")
+		if len(parts) == 2 {
+			structName := toStructName(parts[0])
+			pkgPath := getPackagePath(structs, parts[0])
+			fullStructName := fmt.Sprintf("%s.%s", pkgPath, structName)
+			allErrors = append(allErrors, fmt.Sprintf("Missing fixture: '%s' [%s]",
+				ref, fullStructName))
+		} else {
+			allErrors = append(allErrors, fmt.Sprintf("Missing fixture: %s", ref))
+		}
+	}
+
+	// Check 3: Unused fixtures (defined but not referenced) - only in strict mode
+	if cfg.StrictCheck {
+		unusedFixtures := findUnusedFixtures(fixtures, referencedFixtures)
+		for _, def := range unusedFixtures {
+			// Format: Unused fixture: 'category.fixturename' [pkg.StructName]
+			parts := strings.Split(def, ".")
+			if len(parts) == 2 {
+				structName := toStructName(parts[0])
+				pkgPath := getPackagePath(structs, parts[0])
+				fullStructName := fmt.Sprintf("%s.%s", pkgPath, structName)
+				allErrors = append(allErrors, fmt.Sprintf("Unused fixture: '%s' [%s]",
+					def, fullStructName))
+			} else {
+				allErrors = append(allErrors, fmt.Sprintf("Unused fixture: %s", def))
+			}
+		}
+	}
+
+	// Output all errors
+	for _, errMsg := range allErrors {
+		fmt.Printf("%s\n", errMsg)
+	}
+
+	// Final status line
+	if len(allErrors) == 0 {
+		fmt.Println("OK")
+	} else {
+		fmt.Printf("%d Error(s)\n", len(allErrors))
+	}
+
+	return nil // Never fail - this is report mode only
+}
+
+// checkStructFixtureDrift compares struct definitions with YAML fixtures and returns drift issues
+func checkStructFixtureDrift(structs []mockrex.StructInfo, fixtures map[string]map[string]Fixture) []string {
+	var drift []string
+
+	// Build a map of structs by their YAML name (e.g., "user", "order")
+	structMap := make(map[string]mockrex.StructInfo)
+	for _, strct := range structs {
+		yamlName := toYAMLName(strct.Name)
+		structMap[yamlName] = strct
+	}
+
+	// Check each fixture category (category name = struct name in lowercase)
+	for category, fixtureMap := range fixtures {
+		// Find the corresponding struct for this category
+		strct, exists := structMap[category]
+		if !exists {
+			drift = append(drift, fmt.Sprintf("Category '%s' has no matching struct definition", category))
+			continue
+		}
+
+		// Check a sample fixture from this category to validate schema
+		// Get the first non-sentinel fixture
+		var firstFixture Fixture
+		for fixtureName, fixture := range fixtureMap {
+			if fixtureName != "notFound" { // Skip sentinel fixtures
+				firstFixture = fixture
+				break
+			}
+		}
+
+		// If all fixtures are sentinel fixtures, skip field validation
+		if len(firstFixture.Fields) == 0 {
+			continue
+		}
+
+		var missingFields []string
+		var extraFields []string
+
+		// Check if fixture has all struct fields
+		for _, field := range strct.Fields {
+			yamlKey := field.YAMLKey
+			if _, exists := firstFixture.Fields[yamlKey]; !exists {
+				missingFields = append(missingFields, field.Name)
+			}
+		}
+
+		// Check if fixture has extra fields not in struct
+		for yamlKey := range firstFixture.Fields {
+			found := false
+			for _, field := range strct.Fields {
+				if field.YAMLKey == yamlKey {
+					found = true
+					break
+				}
+			}
+			if !found {
+				extraFields = append(extraFields, yamlKey)
+			}
+		}
+
+		// Report missing fields
+		if len(missingFields) > 0 {
+			drift = append(drift, fmt.Sprintf("Missing field: '%s' <=> '%s.%s' {%s}",
+				category, strct.PackagePath, strct.Name, strings.Join(missingFields, ", ")))
+		}
+
+		// Report extra fields
+		if len(extraFields) > 0 {
+			drift = append(drift, fmt.Sprintf("Extra field: '%s' <=> '%s.%s' {%s}",
+				category, strct.PackagePath, strct.Name, strings.Join(extraFields, ", ")))
+		}
+	}
+
+	return drift
 }
 
 // findFixtureReferences scans test files and scenario files for fixture references
@@ -158,6 +246,54 @@ func findFixtureReferences(packagePatterns []string) (map[string]string, error) 
 	return referenced, nil
 }
 
+// findMissingFixtures finds fixtures referenced but not defined
+func findMissingFixtures(fixtures map[string]map[string]Fixture, referencedFixtures map[string]string) []string {
+	var missing []string
+
+	// Build a set of defined fixture names
+	defined := make(map[string]bool)
+	for category, fixtureMap := range fixtures {
+		for fixtureName := range fixtureMap {
+			key := fmt.Sprintf("%s.%s", category, fixtureName)
+			defined[key] = true
+		}
+	}
+
+	for ref := range referencedFixtures {
+		if !defined[ref] {
+			missing = append(missing, ref)
+		}
+	}
+
+	// Sort for consistent output
+	sort.Strings(missing)
+	return missing
+}
+
+// findUnusedFixtures finds fixtures defined but not referenced
+func findUnusedFixtures(fixtures map[string]map[string]Fixture, referencedFixtures map[string]string) []string {
+	var unused []string
+
+	// Build a set of referenced fixture names
+	referenced := make(map[string]bool)
+	for ref := range referencedFixtures {
+		referenced[ref] = true
+	}
+
+	for category, fixtureMap := range fixtures {
+		for fixtureName := range fixtureMap {
+			key := fmt.Sprintf("%s.%s", category, fixtureName)
+			if !referenced[key] {
+				unused = append(unused, key)
+			}
+		}
+	}
+
+	// Sort for consistent output
+	sort.Strings(unused)
+	return unused
+}
+
 // findScenarioFiles finds YAML scenario files in a directory
 func findScenarioFiles(dir string) ([]string, error) {
 	var scenarioFiles []string
@@ -180,6 +316,32 @@ func findScenarioFiles(dir string) ([]string, error) {
 	})
 
 	return scenarioFiles, err
+}
+
+// findGoFilesIncludingTests finds all Go source files including test files
+func findGoFilesIncludingTests(dir string) ([]string, error) {
+	var goFiles []string
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, entry := range entries {
+		// Skip directories and non-Go files
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+
+		// Only skip generated files (but include test files)
+		if strings.HasPrefix(entry.Name(), "gen_") {
+			continue
+		}
+
+		goFiles = append(goFiles, filepath.Join(dir, entry.Name()))
+	}
+
+	return goFiles, nil
 }
 
 // extractFixtureReferences extracts fixture references from Go code
@@ -254,32 +416,86 @@ func extractFixtureReferencesFromScenario(filePath string) ([]string, error) {
 	return references, nil
 }
 
-// findMissingFixtures finds fixtures referenced but not defined
-func findMissingFixtures(definedFixtures, referencedFixtures map[string]string) []string {
-	var missing []string
-
-	for ref := range referencedFixtures {
-		if _, defined := definedFixtures[ref]; !defined {
-			missing = append(missing, ref)
+// toYAMLName converts a struct name to its YAML fixture name
+func toYAMLName(structName string) string {
+	// Convert "UserName" -> "user_name"
+	var result []rune
+	for i, r := range structName {
+		if i > 0 && r >= 'A' && r <= 'Z' {
+			result = append(result, '_')
+		}
+		if r >= 'A' && r <= 'Z' {
+			result = append(result, r+32)
+		} else {
+			result = append(result, r)
 		}
 	}
-
-	// Sort for consistent output
-	sort.Strings(missing)
-	return missing
+	return string(result)
 }
 
-// findUnusedFixtures finds fixtures defined but not referenced
-func findUnusedFixtures(definedFixtures, referencedFixtures map[string]string) []string {
-	var unused []string
+// toStructName converts a YAML category name to struct name
+func toStructName(category string) string {
+	// Convert "user" -> "User", "order" -> "Order"
+	if len(category) == 0 {
+		return category
+	}
+	// Capitalize first letter
+	result := []rune{rune(category[0]) - 32}
+	if len(category) > 1 {
+		result = append(result, []rune(category[1:])...)
+	}
+	return string(result)
+}
 
-	for def := range definedFixtures {
-		if _, referenced := referencedFixtures[def]; !referenced {
-			unused = append(unused, def)
+// getPackagePath finds the package path for a given struct category
+func getPackagePath(structs []mockrex.StructInfo, category string) string {
+	// Convert category to struct name and find matching struct
+	structName := toStructName(category)
+	for _, strct := range structs {
+		if strct.Name == structName {
+			return strct.PackagePath
+		}
+	}
+	return "unknown"
+}
+
+// Fixture represents a parsed YAML fixture
+type Fixture struct {
+	Fields map[string]interface{}
+}
+
+// loadFixturesFromFile parses fixtures.yaml and returns structured fixture data
+func loadFixturesFromFile(fixturesPath string) (map[string]map[string]Fixture, error) {
+	fixtures := make(map[string]map[string]Fixture)
+
+	// Read fixtures file
+	content, err := os.ReadFile(fixturesPath)
+	if err != nil {
+		return nil, err
+	}
+
+	// Parse YAML
+	var yamlFixtures map[string]map[string]interface{}
+	if err := yaml.Unmarshal(content, &yamlFixtures); err != nil {
+		return nil, fmt.Errorf("invalid YAML in fixtures file: %w", err)
+	}
+
+	// Convert to Fixture struct
+	for category, fixtureMap := range yamlFixtures {
+		fixtures[category] = make(map[string]Fixture)
+		for fixtureName, fixtureData := range fixtureMap {
+			fixture := Fixture{Fields: make(map[string]interface{})}
+
+			// Handle both simple maps and nested structures
+			if data, ok := fixtureData.(map[string]interface{}); ok {
+				for k, v := range data {
+					fixture.Fields[k] = v
+				}
+			}
+
+			fixtures[category][fixtureName] = fixture
 		}
 	}
 
-	// Sort for consistent output
-	sort.Strings(unused)
-	return unused
+	return fixtures, nil
 }

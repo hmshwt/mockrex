@@ -1,0 +1,20 @@
+# Fixtures with mixed drift (both missing and extra fields)
+user:
+  mixedDriftUser:
+    id: "user-777"
+    name: "Diana"
+    # Missing: email
+    role: "member"
+    active: true
+    # Extra field not in struct:
+    phone: "555-1234"
+
+product:
+  mixedDriftProduct:
+    id: "prod-777"
+    name: "Monitor"
+    # Missing: description, in_stock
+    price: 19999
+    # Extra field not in struct:
+    weight: 7000
+    color: "silver"

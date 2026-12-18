@@ -33,32 +33,6 @@ func findGoFiles(dir string) ([]string, error) {
 	return goFiles, nil
 }
 
-// findGoFilesIncludingTests finds all Go source files including test files
-func findGoFilesIncludingTests(dir string) ([]string, error) {
-	var goFiles []string
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, entry := range entries {
-		// Skip directories and non-Go files
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
-			continue
-		}
-
-		// Only skip generated files (but include test files)
-		if strings.HasPrefix(entry.Name(), "gen_") {
-			continue
-		}
-
-		goFiles = append(goFiles, filepath.Join(dir, entry.Name()))
-	}
-
-	return goFiles, nil
-}
-
 // fileContainsInterface checks if a file contains an interface definition
 func fileContainsInterface(filePath, interfaceName string) (bool, error) {
 	content, err := os.ReadFile(filePath)

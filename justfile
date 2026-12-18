@@ -62,3 +62,7 @@ test-ci: build
     @just lint
     @just fmt
     @echo "✅ CI pipeline passed - no drift detected"
+
+# Check fixture drift (non-destructive report mode)
+check-fixtures: build
+    @cd testdata/mockapp && ../../build/mockrex -f --fixtures-check

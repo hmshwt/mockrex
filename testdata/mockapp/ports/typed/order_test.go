@@ -22,7 +22,7 @@ func TestPlaceOrder_Scenarios(t *testing.T) {
 		repo.SetCreateOrderFn(func(ctx context.Context, o *entity.Order) (orderID, error) {
 			return orderID{Val: o.ID}, nil
 		})
-		
+
 		// b. Apply fixtures from scenario
 		if err := ApplyFixtures(t, repo, sc.Fixtures); err != nil {
 			t.Fatalf("failed to apply fixtures: %v", err)
@@ -42,11 +42,11 @@ func TestPlaceOrder_Scenarios(t *testing.T) {
 		if err == nil && output != nil && output.Amount != int64(input.Amount) {
 			t.Errorf("expected amount %d, got %d", input.Amount, output.Amount)
 		}
-		
+
 		// Remove Amount from partial fields check to avoid the error
 		delete(sc.ExpectOutputFields, "Amount")
 		testrunner.Assert(t, sc, output, err)
-		
+
 		// g. Assert calls
 		AssertOrderRepoCalls(t, repo, sc.ExpectCalls)
 	})

@@ -1,6 +1,5 @@
 package typed
 
-
 //go:generate mockrex
 import (
 	"context"

@@ -1,0 +1,16 @@
+# Valid fixtures - no drift
+user:
+  validUser:
+    id: "user-123"
+    name: "Alice"
+    email: "alice@example.com"
+    role: "member"
+    active: true
+
+product:
+  validProduct:
+    id: "prod-456"
+    name: "Laptop"
+    price: 99999
+    description: "High-end laptop"
+    in_stock: true

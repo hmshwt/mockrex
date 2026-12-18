@@ -1,0 +1,30 @@
+# Fixtures with some that are unused (not referenced in code)
+user:
+  usedUser:
+    id: "user-111"
+    name: "Used User"
+    email: "used@example.com"
+    role: "member"
+    active: true
+
+  unusedUser:
+    id: "user-222"
+    name: "Unused User"
+    email: "unused@example.com"
+    role: "admin"
+    active: false
+
+product:
+  usedProduct:
+    id: "prod-111"
+    name: "Used Product"
+    price: 79999
+    description: "Used product"
+    in_stock: true
+
+  unusedProduct:
+    id: "prod-222"
+    name: "Unused Product"
+    price: 14999
+    description: "Unused product"
+    in_stock: false

@@ -15,25 +15,19 @@ func main() {
 		log.Fatalf("Failed to parse flags: %v", err)
 	}
 
-	// Handle special modes first
+	// Show help by default or when requested
+	if cfg.ShowHelp || (!cfg.PackagesProvided && !cfg.DryRun && !cfg.CheckFixtures) {
+		printHelp()
+		os.Exit(0)
+	}
+
+	// Handle fixture check mode
 	if cfg.CheckFixtures {
-		// Fixture drift detection mode
+		// Fixture drift detection mode (non-destructive)
 		if err := checkFixtures(cfg); err != nil {
 			log.Fatalf("Fixture drift check failed: %v", err)
 		}
 		return
-	}
-
-	if len(cfg.Packages) == 0 && !cfg.DryRun && !cfg.CheckFixtures {
-		fmt.Println("Usage: mockrex -packages <pattern> [options]")
-		fmt.Println("Example: mockrex -packages ./internal/...")
-		fmt.Println("\nOptions:")
-		fmt.Println("  -dry-run                  Print found interfaces and structs without generating code")
-		fmt.Println("  -typed                     Force typed mocks for all interfaces")
-		fmt.Println("  -insert-go-generate       Insert //go:generate comments into source files")
-		fmt.Println("  -check-fixtures            Check for fixture drift without generating code")
-		fmt.Println("  -check-fixtures-strict     Fail on unused fixtures")
-		os.Exit(1)
 	}
 
 	// Load packages
@@ -91,6 +85,31 @@ func main() {
 			fmt.Println("No interfaces found to generate mocks for")
 		}
 	}
+}
+
+func printHelp() {
+	fmt.Println("mockrex - Go interface and struct mocking tool")
+	fmt.Println()
+	fmt.Println("Usage: mockrex [options] [packages...]")
+	fmt.Println("       mockrex -h, --help")
+	fmt.Println()
+	fmt.Println("Options:")
+	fmt.Println("  -h, --help               Show this help and exit")
+	fmt.Println("  -c, --config <path>      Path to mockrex.yaml config file")
+	fmt.Println("  -d, --dry-run            Print found interfaces and structs without generating")
+	fmt.Println("  -p, --packages           Package patterns (default: ./internal/...)")
+	fmt.Println("  -t, --typed              Force typed mocks for all interfaces")
+	fmt.Println("  -i, --insert-go-generate Insert //go:generate comments")
+	fmt.Println("  -f, --fixtures-check     Check fixture drift against struct definitions")
+	fmt.Println("  -s, --strict             Include detailed drift information")
+	fmt.Println()
+	fmt.Println("Examples:")
+	fmt.Println("  mockrex                                          # Show help")
+	fmt.Println("  mockrex --dry-run -p ./testdata/mockapp/...     # Scan without generating")
+	fmt.Println("  mockrex -t -p ./internal/...                    # Generate typed mocks")
+	fmt.Println("  mockrex -f --fixtures-check                    # Check fixture drift")
+	fmt.Println("  mockrex --config ./custom/mockrex.yaml         # Use specific config file")
+	fmt.Println()
 }
 
 func printDryRunResults(interfaces []mockrex.InterfaceInfo, structs []mockrex.StructInfo) {

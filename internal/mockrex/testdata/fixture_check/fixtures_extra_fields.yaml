@@ -1,0 +1,23 @@
+# Fixtures with extra fields not in struct
+user:
+  extraFieldsUser:
+    id: "user-999"
+    name: "Charlie"
+    email: "charlie@example.com"
+    role: "member"
+    active: true
+    # Extra fields not in struct:
+    address: "123 Main St"
+    zipcode: "12345"
+    age: 30
+
+product:
+  extraFieldsProduct:
+    id: "prod-999"
+    name: "Tablet"
+    price: 29999
+    description: "Budget tablet"
+    in_stock: true
+    # Extra field not in struct:
+    weight: 500
+    color: "black"
